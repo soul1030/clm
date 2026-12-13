@@ -1,0 +1,20 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+
+# Local experiment data, model weights and results
+cache/
+runs/
+checkpoints/
+*.pt
+*.pth
+*.model
+*.parquet
+*.safetensors
+*.bin
+*.part
+.env
