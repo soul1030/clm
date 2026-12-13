@@ -1,0 +1,54 @@
+{
+  "schema": 1,
+  "seed": 42,
+  "common": {
+    "DATASET_PATH": "Salesforce/wikitext",
+    "MODEL_TYPE": "emb_factor",
+    "N_LAYERS": 12, "N_HEADS": 12, "N_KV_HEADS": 12, "D_MODEL": 768,
+    "VOCAB_SIZE": 8000, "EMBEDDING_DIM": 128, "SEQ_LEN": 1024,
+    "NORM_TYPE": "rmsnorm", "ACTIVATION_TYPE": "swiglu", "FFN_MULTIPLIER": 4,
+    "TOKENIZER_TYPE": "sentencepiece_bpe", "CREATE_TOKENIZER": false,
+    "ADD_SPECIAL_TOKENS": false, "INSERT_EOF_TOKEN": true,
+    "OPTIMIZER_TYPE": "adamw", "LABEL_SMOOTHING": 0, "SLM_KEEP_RATIO": 0.7,
+    "GPU_IDS": "0", "AUTO_TUNE_BATCH": false, "COMPILE_MODEL": false,
+    "USE_CURRICULUM": false, "USE_DYNAMIC_STRIDE": false,
+    "BASE_DEVICE_BATCH_SIZE": 4, "FINETUNE_DEVICE_BATCH_SIZE": 4,
+    "RESUME_TRAINING": false, "USE_GRAD_CHECKPOINT": false
+  },
+  "reference": {
+    "MODE": "train", "PRESET": "ref_wikitext2", "EXPERIMENT_NAME": "exp_reference_wiki2",
+    "DATASET_NAME": "wikitext-2-raw-v1", "D_MODEL": 256, "N_LAYERS": 4,
+    "N_HEADS": 4, "N_KV_HEADS": 4, "EMBEDDING_DIM": 64,
+    "TRAIN_LENGTH": 256, "BASE_BATCH_SIZE": 32, "MAX_STEPS": 5000,
+    "WARMUP_STEPS": 500, "EVAL_STEPS": 500, "DROPOUT": 0.2, "USE_SLM": false
+  },
+  "base": {
+    "MODE": "train", "PRESET": "target_wikitext103", "EXPERIMENT_NAME": "exp_G_slm_target_768",
+    "DATASET_NAME": "wikitext-103-raw-v1", "TRAIN_LENGTH": 512,
+    "BASE_BATCH_SIZE": 128, "MAX_STEPS": 50000, "WARMUP_STEPS": 2000,
+    "EVAL_STEPS": 1000, "DROPOUT": 0.2, "USE_SLM": true
+  },
+  "continued": {
+    "MODE": "finetune", "PRESET": "target_wikitext103", "DATASET_NAME": "wikitext-103-raw-v1",
+    "TRAIN_LENGTH": 1024, "FINETUNE_BATCH_SIZE": 64, "FINETUNE_LR": 0.00002,
+    "BASE_BATCH_SIZE": 64, "MAX_STEPS": 10000, "EVAL_STEPS": 500,
+    "WARMUP_STEPS": 0, "DROPOUT": 0.1, "WEIGHT_DECAY": 0.01
+  },
+  "series": [
+    ["Single",    "A1", true,  "A1_Deduplicated"],
+    ["Multi",     "A2", true,  "A2_Inclusive"],
+    ["RDF",       "B",  true,  "B_RDF"],
+    ["RDF Multi", "B2", true,  "B2_Inclusive"],
+    ["Single",    "A1", false, "F1_Deduplicated"],
+    ["Multi",     "A2", false, "F2_Inclusive"],
+    ["RDF",       "B",  false, "F3_RDF"],
+    ["RDF Multi", "B2", false, "F4_Inclusive"]
+  ],
+  "ratios": [0, 1, 5, 10],
+  "evaluation": {
+    "shots": 4, "threshold": 3, "gamma": 0.05,
+    "direct": {"max_new_tokens": 15, "temperature": 0.2},
+    "raw": {"max_new_tokens": 30, "temperature": 0.8},
+    "bert_model": "roberta-large", "top_k": 50, "top_p": 0.9
+  }
+}

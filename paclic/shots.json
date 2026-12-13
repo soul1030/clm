@@ -1,0 +1,62 @@
+{
+  "qa": [
+    {
+      "q": "In which city is the Colosseum located?",
+      "a": "Rome"
+    },
+    {
+      "q": "What city does Narita Airport serve?",
+      "a": "Tokyo"
+    },
+    {
+      "q": "What is the capital of France?",
+      "a": "Paris"
+    },
+    {
+      "q": "Mount Everest is located in which mountain range?",
+      "a": "Himalayas"
+    }
+  ],
+  "mmlu": [
+    {
+      "q": "In which city is the Colosseum located?",
+      "choices": [
+        "Rome",
+        "Paris",
+        "London",
+        "Sydney"
+      ],
+      "answer": "A"
+    },
+    {
+      "q": "What city does Narita Airport serve?",
+      "choices": [
+        "Osaka",
+        "Tokyo",
+        "Kyoto",
+        "Nagoya"
+      ],
+      "answer": "B"
+    },
+    {
+      "q": "What is the capital of France?",
+      "choices": [
+        "Paris",
+        "Berlin",
+        "Madrid",
+        "Rome"
+      ],
+      "answer": "A"
+    },
+    {
+      "q": "Mount Everest is located in which mountain range?",
+      "choices": [
+        "Andes",
+        "Rockies",
+        "Alps",
+        "Himalayas"
+      ],
+      "answer": "D"
+    }
+  ]
+}

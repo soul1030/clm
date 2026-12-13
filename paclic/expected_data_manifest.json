@@ -1,0 +1,56 @@
+{
+  "pilot": false,
+  "pipeline": "a1a9885c58604d3389cc334bcc08b9c59505bdd9b4b7700fd4f88b801c93252e",
+  "sources": "45e215a8b5ea901647a067484e4d4221e819b2cc8e553bf962423542fba61608",
+  "counts": {
+    "wiki2-train": 2689199,
+    "wiki2-validation": 283687,
+    "wiki103-train": 136066215,
+    "wiki103-validation": 283687,
+    "A1-train": 84689,
+    "A2-train": 216490,
+    "B-train": 277654,
+    "B2-train": 367030,
+    "A1-dev": 10951,
+    "A2-dev": 27914,
+    "B-dev": 35371,
+    "B2-dev": 47063
+  },
+  "web": {
+    "train": {
+      "entries": 2572,
+      "triple_occurrences": 7163,
+      "references": 6601,
+      "unique_graphs": 2552
+    },
+    "dev": {
+      "entries": 322,
+      "triple_occurrences": 891,
+      "references": 812,
+      "unique_graphs": 322,
+      "graph_overlap_train": 4
+    }
+  },
+  "mmlu": {
+    "high_school_geography": 198,
+    "global_facts": 100,
+    "formal_logic": 126,
+    "astronomy": 152
+  },
+  "files": {
+    "shared.model": "dbbbda82418fd894200c9a89274d77f6f8f496f841a409c903af4a667b067467",
+    "questions.jsonl": "862940aa2a186508e9c66fb7cea6871b020fa416f08c526301e7bbb045084985",
+    "wiki2-train.bin": "f3924b824cb6105ba2f9ba3a24d9de1775bf7c27a401ff306392b368467d6979",
+    "wiki2-validation.bin": "bade69c63ae99d7e5728e8ff9a07a43b3f315dcd0f4f7ad99d150b018cd4e567",
+    "wiki103-train.bin": "dd4c4530021c45c3fc1ecb8bd8eff716c7ceacb36afa782a1cb2aa67d98a2f3c",
+    "wiki103-validation.bin": "bade69c63ae99d7e5728e8ff9a07a43b3f315dcd0f4f7ad99d150b018cd4e567",
+    "A1-train.bin": "5cfea1cd9057f4e68ee387f9a0ca080e7ad9f7f5d0b3bb58c7fee6a752a5f72b",
+    "A2-train.bin": "2078533c79ffae7a30548007aada099d89b1dcd0946c6527556361a7defb10fe",
+    "B-train.bin": "22fe53e36d1d5ceca2d97b17e233821ebd7a2c4e11ea0ede78ceef94e80b6da7",
+    "B2-train.bin": "94a655c99c05a7ca98ca279fa859a711e1ab9bf7a49f80583ec1d74f9d454b81",
+    "A1-dev.bin": "2e733dfb765e09f4bf8949798fc0bd7b3216cc6fcd4b5c0ba8d9578d882b5452",
+    "A2-dev.bin": "ef3b75a42d090334d830497afe8f66adefa7124ba4c2c62b81caa828f06c03be",
+    "B-dev.bin": "d5a06b3a702d08a5e27c39d6ff3f20d12fcd68514b00d788506de5f24c0fbde4",
+    "B2-dev.bin": "6775cd90447d91601d859cb106c1679efd84f7cbcecab5f7df008e9538daca89"
+  }
+}

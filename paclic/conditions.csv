@@ -1,0 +1,35 @@
+﻿STAGE,EXPERIMENT_NAME,FORMAT,USE_SLM,N,TRAIN_LENGTH,active_eff_batch,device_batch_size,accumulation_steps,active_lr,MAX_STEPS,WikiText_fraction
+reference,exp_reference_wiki2,reference,False,,256,32,4,8,0.0005,5000,
+base,exp_G_slm_target_768,base,True,,512,128,4,32,0.0005,50000,
+continued,exp_G_finetune_A1_Deduplicated^0,Single,True,0,1024,64,4,16,2e-05,10000,0.0
+continued,exp_G_finetune_A1_Deduplicated^1,Single,True,1,1024,64,4,16,2e-05,10000,0.5
+continued,exp_G_finetune_A1_Deduplicated^5,Single,True,5,1024,64,4,16,2e-05,10000,0.8333333333333334
+continued,exp_G_finetune_A1_Deduplicated^10,Single,True,10,1024,64,4,16,2e-05,10000,0.9090909090909091
+continued,exp_G_finetune_A2_Inclusive^0,Multi,True,0,1024,64,4,16,2e-05,10000,0.0
+continued,exp_G_finetune_A2_Inclusive^1,Multi,True,1,1024,64,4,16,2e-05,10000,0.5
+continued,exp_G_finetune_A2_Inclusive^5,Multi,True,5,1024,64,4,16,2e-05,10000,0.8333333333333334
+continued,exp_G_finetune_A2_Inclusive^10,Multi,True,10,1024,64,4,16,2e-05,10000,0.9090909090909091
+continued,exp_G_finetune_B_RDF^0,RDF,True,0,1024,64,4,16,2e-05,10000,0.0
+continued,exp_G_finetune_B_RDF^1,RDF,True,1,1024,64,4,16,2e-05,10000,0.5
+continued,exp_G_finetune_B_RDF^5,RDF,True,5,1024,64,4,16,2e-05,10000,0.8333333333333334
+continued,exp_G_finetune_B_RDF^10,RDF,True,10,1024,64,4,16,2e-05,10000,0.9090909090909091
+continued,exp_G_finetune_B2_Inclusive^0,RDF Multi,True,0,1024,64,4,16,2e-05,10000,0.0
+continued,exp_G_finetune_B2_Inclusive^1,RDF Multi,True,1,1024,64,4,16,2e-05,10000,0.5
+continued,exp_G_finetune_B2_Inclusive^5,RDF Multi,True,5,1024,64,4,16,2e-05,10000,0.8333333333333334
+continued,exp_G_finetune_B2_Inclusive^10,RDF Multi,True,10,1024,64,4,16,2e-05,10000,0.9090909090909091
+continued,exp_G_finetune_F1_Deduplicated^0,Single,False,0,1024,64,4,16,2e-05,10000,0.0
+continued,exp_G_finetune_F1_Deduplicated^1,Single,False,1,1024,64,4,16,2e-05,10000,0.5
+continued,exp_G_finetune_F1_Deduplicated^5,Single,False,5,1024,64,4,16,2e-05,10000,0.8333333333333334
+continued,exp_G_finetune_F1_Deduplicated^10,Single,False,10,1024,64,4,16,2e-05,10000,0.9090909090909091
+continued,exp_G_finetune_F2_Inclusive^0,Multi,False,0,1024,64,4,16,2e-05,10000,0.0
+continued,exp_G_finetune_F2_Inclusive^1,Multi,False,1,1024,64,4,16,2e-05,10000,0.5
+continued,exp_G_finetune_F2_Inclusive^5,Multi,False,5,1024,64,4,16,2e-05,10000,0.8333333333333334
+continued,exp_G_finetune_F2_Inclusive^10,Multi,False,10,1024,64,4,16,2e-05,10000,0.9090909090909091
+continued,exp_G_finetune_F3_RDF^0,RDF,False,0,1024,64,4,16,2e-05,10000,0.0
+continued,exp_G_finetune_F3_RDF^1,RDF,False,1,1024,64,4,16,2e-05,10000,0.5
+continued,exp_G_finetune_F3_RDF^5,RDF,False,5,1024,64,4,16,2e-05,10000,0.8333333333333334
+continued,exp_G_finetune_F3_RDF^10,RDF,False,10,1024,64,4,16,2e-05,10000,0.9090909090909091
+continued,exp_G_finetune_F4_Inclusive^0,RDF Multi,False,0,1024,64,4,16,2e-05,10000,0.0
+continued,exp_G_finetune_F4_Inclusive^1,RDF Multi,False,1,1024,64,4,16,2e-05,10000,0.5
+continued,exp_G_finetune_F4_Inclusive^5,RDF Multi,False,5,1024,64,4,16,2e-05,10000,0.8333333333333334
+continued,exp_G_finetune_F4_Inclusive^10,RDF Multi,False,10,1024,64,4,16,2e-05,10000,0.9090909090909091

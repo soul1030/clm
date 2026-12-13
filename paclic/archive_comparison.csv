@@ -1,0 +1,34 @@
+﻿実験ID,形式,今回SLM,保存SLM,今回n,保存n,今回のピークLR,保存LR,今回の実効バッチ,保存バッチ,今回の更新数,保存上限,保存学習テキスト,保存設定における特殊トークン追加,保存済み反復率_in(%),保存済みDirectQA_in(%),相違点（保存設定 vs 今回）
+exp_G_slm_target_768,base,True,True,,,0.0005,0.0005,128,128,50000,50000,,,23.36,65.83,
+exp_G_finetune_A1_Deduplicated^0,Single,True,True,0,0,2e-05,3e-05,64,32,10000,30000,train_A1.txt,False,42.32,43.36,LR / Batch / Steps
+exp_G_finetune_A1_Deduplicated^1,Single,True,True,1,1.0,2e-05,3e-05,64,32,10000,10000,train_A1.txt,False,51.68,63.3,LR / Batch
+exp_G_finetune_A1_Deduplicated^5,Single,True,True,5,5.0,2e-05,3e-05,64,32,10000,10000,train_A1.txt,False,64.89,56.62,LR / Batch
+exp_G_finetune_A1_Deduplicated^10,Single,True,True,10,10,2e-05,3e-05,64,32,10000,30000,train_A1.txt,False,47.67,44.81,LR / Batch / Steps
+exp_G_finetune_A2_Inclusive^0,Multi,True,True,0,0,2e-05,3e-05,64,32,10000,30000,train_A2.txt,False,37.92,46.18,LR / Batch / Steps
+exp_G_finetune_A2_Inclusive^1,Multi,True,True,1,1.0,2e-05,3e-05,64,32,10000,10000,train_A2.txt,False,53.95,51.84,LR / Batch
+exp_G_finetune_A2_Inclusive^5,Multi,True,True,5,5.0,2e-05,3e-05,64,32,10000,10000,train_A2.txt,False,36.67,43.77,LR / Batch
+exp_G_finetune_A2_Inclusive^10,Multi,True,,10,,2e-05,,64,,10000,,,,23.36,65.83,共有JSONに同名の設定なし
+exp_G_finetune_B_RDF^0,RDF,True,False,0,0,2e-05,3e-05,64,32,10000,30000,train_B1.txt,True,52.86,67.72,SLM / LR / Batch / Steps
+exp_G_finetune_B_RDF^1,RDF,True,True,1,1.0,2e-05,3e-05,64,32,10000,10000,train_B.txt,True,54.52,65.48,LR / Batch
+exp_G_finetune_B_RDF^5,RDF,True,True,5,5.0,2e-05,3e-05,64,32,10000,10000,train_B.txt,True,48.25,50.82,LR / Batch
+exp_G_finetune_B_RDF^10,RDF,True,True,10,10,2e-05,3e-05,64,32,10000,30000,train_B1.txt,True,36.55,73.89,LR / Batch / Steps
+exp_G_finetune_B2_Inclusive^0,RDF Multi,True,True,0,0,2e-05,3e-05,64,32,10000,10000,train_B2.txt,True,19.06,76.77,LR / Batch
+exp_G_finetune_B2_Inclusive^1,RDF Multi,True,True,1,0,2e-05,3e-05,64,32,10000,10000,train_B2.txt,True,20.42,74.05,n / LR / Batch
+exp_G_finetune_B2_Inclusive^5,RDF Multi,True,True,5,5,2e-05,3e-05,64,32,10000,10000,train_B2.txt,True,51.21,60.84,LR / Batch
+exp_G_finetune_B2_Inclusive^10,RDF Multi,True,True,10,10,2e-05,3e-05,64,32,10000,10000,train_B2.txt,True,40.2,63.81,LR / Batch
+exp_G_finetune_F1_Deduplicated^0,Single,False,False,0,0,2e-05,3e-05,64,32,10000,30000,train_A1.txt,False,40.93,43.25,LR / Batch / Steps
+exp_G_finetune_F1_Deduplicated^1,Single,False,False,1,1,2e-05,3e-05,64,32,10000,10000,train_A1.txt,False,39.08,66.75,LR / Batch
+exp_G_finetune_F1_Deduplicated^5,Single,False,False,5,5,2e-05,3e-05,64,32,10000,10000,train_A1.txt,False,50.63,46.92,LR / Batch
+exp_G_finetune_F1_Deduplicated^10,Single,False,False,10,10.0,2e-05,3e-05,64,32,10000,10000,train_A1.txt,False,60.33,46.88,LR / Batch
+exp_G_finetune_F2_Inclusive^0,Multi,False,False,0,0,2e-05,3e-05,64,32,10000,30000,train_A2.txt,False,33.49,45.12,LR / Batch / Steps
+exp_G_finetune_F2_Inclusive^1,Multi,False,False,1,1,2e-05,3e-05,64,32,10000,10000,train_A2.txt,False,42.3,55.78,LR / Batch
+exp_G_finetune_F2_Inclusive^5,Multi,False,False,5,5,2e-05,3e-05,64,32,10000,30000,train_A2.txt,False,32.66,58.56,LR / Batch / Steps
+exp_G_finetune_F2_Inclusive^10,Multi,False,False,10,10.0,2e-05,3e-05,64,32,10000,10000,train_A2.txt,False,49.45,64.06,LR / Batch
+exp_G_finetune_F3_RDF^0,RDF,False,False,0,0,2e-05,3e-05,64,32,10000,30000,train_B1.txt,True,47.73,70.36,LR / Batch / Steps
+exp_G_finetune_F3_RDF^1,RDF,False,False,1,0.0,2e-05,3e-05,64,32,10000,10000,train_B1.txt,,3.67,68.39,n / LR / Batch
+exp_G_finetune_F3_RDF^5,RDF,False,False,5,5.0,2e-05,3e-05,64,32,10000,10000,train_B1.txt,True,42.52,77.69,LR / Batch
+exp_G_finetune_F3_RDF^10,RDF,False,False,10,10.0,2e-05,3e-05,64,32,10000,10000,train_B.txt,True,50.18,67.0,LR / Batch
+exp_G_finetune_F4_Inclusive^0,RDF Multi,False,False,0,0,2e-05,3e-05,64,32,10000,10000,train_B2.txt,True,20.98,76.56,LR / Batch
+exp_G_finetune_F4_Inclusive^1,RDF Multi,False,False,1,0,2e-05,3e-05,64,32,10000,10000,train_B2.txt,True,27.13,73.49,n / LR / Batch
+exp_G_finetune_F4_Inclusive^5,RDF Multi,False,False,5,5,2e-05,3e-05,64,32,10000,10000,train_B2.txt,True,38.46,65.27,LR / Batch
+exp_G_finetune_F4_Inclusive^10,RDF Multi,False,False,10,10,2e-05,3e-05,64,32,10000,10000,train_B2.txt,True,37.29,62.25,LR / Batch
