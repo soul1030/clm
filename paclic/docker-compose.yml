@@ -1,0 +1,33 @@
+services:
+  glm:
+    build:
+      context: .
+      dockerfile: dockerfile
+      args:
+        HTTP_PROXY: ${http_proxy:-${HTTP_PROXY:-}}
+        HTTPS_PROXY: ${https_proxy:-${HTTPS_PROXY:-}}
+        NO_PROXY: ${no_proxy:-${NO_PROXY:-}}
+        CLM_UID: ${CLM_UID:-1000}
+        CLM_GID: ${CLM_GID:-1000}
+    user: "${CLM_UID:-1000}:${CLM_GID:-1000}"
+    container_name: gp23a118
+    env_file:
+      - .env
+    volumes:
+      - .:/glm
+    working_dir: /glm
+    command: ["tail", "-f", "/dev/null"]
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              capabilities: [gpu]
+              count: 1
+    shm_size: "4gb"
+    networks:
+      - custom_network_name
+
+networks:
+  custom_network_name:
+    name: gp23a118
