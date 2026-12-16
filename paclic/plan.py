@@ -9,6 +9,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE / "iroha"))
 from config import Config
+from data import RDF_SYMBOLS
 
 PAPER = 34  # build() returns the reference, Base and the 32 paper conditions first
 # A variant may change these. They act on continued training only, so Base stays shared.
@@ -54,6 +55,7 @@ def build(root, pilot=False, micro=None, seed=None):
     s = settings()
     stages = [(k, s[k], None, None, None) for k in ("reference", "base")]
     for name, fmt, slm, tag in s["series"]:
+        is_rdf = fmt.startswith("B")
         for n in s["ratios"]:
             row = dict(
                 s["continued"],
@@ -63,18 +65,21 @@ def build(root, pilot=False, micro=None, seed=None):
                 WIKITEXT_MIX_MULTIPLIER=n,
                 FINETUNE_TRAIN_FILE=fmt + "-train.bin",
                 FINETUNE_VAL_FILE=fmt + "-dev.bin",
+                ADD_SPECIAL_TOKENS=is_rdf,
+                VOCAB_SIZE=s["common"]["VOCAB_SIZE"] + len(RDF_SYMBOLS) * is_rdf,
             )
             stages.append(("continued", row, name, fmt, n))
     paper = {x[1]["EXPERIMENT_NAME"]: x for x in stages[2:]}
     stages += [variant(v, paper) for v in s.get("variants", [])]
     runs = []
     for stage, row, name, fmt, n in stages:
+        tokenizer = "rdf.model" if row.get("ADD_SPECIAL_TOKENS") else "shared.model"
         params = {
             "SEED": seed if seed is not None else s["seed"],
             **s["common"],
             **row,
             "CHECKPOINT_ROOT": str(root / "checkpoints"),
-            "UNIGRAM_MODEL_PATH": str(root / "data" / "shared.model"),
+            "UNIGRAM_MODEL_PATH": str(root / "data" / tokenizer),
             "FINETUNE_DATA_DIR": str(root / "data"),
             "STAGE": stage,
             "FORMAT": name or stage,
@@ -115,7 +120,7 @@ def build(root, pilot=False, micro=None, seed=None):
             )
         if (
             c.TRAIN_LENGTH > c.SEQ_LEN
-            or c.VOCAB_SIZE != 8000
+            or s["common"]["VOCAB_SIZE"] != 8000
             or c.OPTIMIZER_TYPE != "adamw"
         ):
             raise ValueError("Incompatible setting")
@@ -177,7 +182,7 @@ def choose(runs, suite):
 
 
 def export(runs, path):
-    fields = "STAGE EXPERIMENT_NAME FORMAT USE_SLM N TRAIN_LENGTH active_eff_batch device_batch_size accumulation_steps active_lr MAX_STEPS SLM_KEEP_RATIO WARMUP_STEPS DROPOUT WEIGHT_DECAY SEED".split()
+    fields = "STAGE EXPERIMENT_NAME FORMAT USE_SLM N VOCAB_SIZE TRAIN_LENGTH active_eff_batch device_batch_size accumulation_steps active_lr MAX_STEPS SLM_KEEP_RATIO WARMUP_STEPS DROPOUT WEIGHT_DECAY SEED".split()
     with path.open("w", encoding="utf-8-sig", newline="") as f:
         w = csv.writer(f)
         w.writerow(fields + ["WikiText_fraction"])

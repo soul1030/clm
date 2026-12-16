@@ -7,7 +7,7 @@
     "N_LAYERS": 12, "N_HEADS": 12, "N_KV_HEADS": 12, "D_MODEL": 768,
     "VOCAB_SIZE": 8000, "EMBEDDING_DIM": 128, "SEQ_LEN": 1024,
     "NORM_TYPE": "rmsnorm", "ACTIVATION_TYPE": "swiglu", "FFN_MULTIPLIER": 4,
-    "TOKENIZER_TYPE": "sentencepiece_bpe", "CREATE_TOKENIZER": false,
+    "TOKENIZER_TYPE": "unigram", "CREATE_TOKENIZER": false,
     "ADD_SPECIAL_TOKENS": false, "INSERT_EOF_TOKEN": true,
     "OPTIMIZER_TYPE": "adamw", "LABEL_SMOOTHING": 0, "SLM_KEEP_RATIO": 0.7,
     "GPU_IDS": "0", "AUTO_TUNE_BATCH": false, "COMPILE_MODEL": false,

@@ -149,9 +149,6 @@ def evaluate(root, runs, device, suite, limit=0, skip_bert=False):
         ):
             qs.extend([q for q in questions if q["id"].startswith(key + "-")][:per])
         questions = qs
-    sp = spm.SentencePieceProcessor(model_file=str(root / "data/shared.model"))
-    if sp.eos_id() != 3 or sp.pad_id() != 0:
-        raise ValueError("Unexpected EOS/PAD")
     tag = ("subset" + str(per) if per else "full") + (
         "-no-bert" if skip_bert else "-bert"
     )
@@ -182,6 +179,9 @@ def evaluate(root, runs, device, suite, limit=0, skip_bert=False):
         model_hashes[c.EXPERIMENT_NAME] = json.loads(
             (Path(c.save_dir) / "complete.json").read_text()
         )["sha256"]
+        sp = spm.SentencePieceProcessor(model_file=c.UNIGRAM_MODEL_PATH)
+        if (len(sp), sp.eos_id(), sp.pad_id()) != (c.VOCAB_SIZE, 3, 0):
+            raise ValueError("Tokenizer does not match " + c.EXPERIMENT_NAME)
         m = load_model(c, device)
         rows = []
         path = dest / (c.EXPERIMENT_NAME + ".jsonl")

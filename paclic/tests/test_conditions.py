@@ -1,15 +1,16 @@
 from pathlib import Path
-import re
+import random
 import tempfile
 import unittest
 from unittest import mock
 import numpy as np
 import pyarrow as pa
 import pyarrow.parquet as pq
+import sentencepiece as spm
 import torch
 import plan
 from plan import build, choose
-from data import formats, dump, web, wiki_rows
+from data import RDF_SYMBOLS, add_symbols, dump, encode, formats, web, wiki_rows
 from train import fetch, web_count, keep_loss, train
 from evaluate import repeat
 from model import LanguageModel
@@ -33,6 +34,11 @@ class Conditions(unittest.TestCase):
             self.assertEqual(c.N, int(c.EXPERIMENT_NAME.split("^")[1]))
             self.assertEqual(c.active_lr, 2e-5)
             self.assertEqual(c.device_batch_size * c.accumulation_steps, 64)
+            rdf = c.CORPUS in ("B", "B2")
+            self.assertEqual(c.VOCAB_SIZE, 8006 if rdf else 8000)
+            self.assertEqual(
+                Path(c.UNIGRAM_MODEL_PATH).name, "rdf.model" if rdf else "shared.model"
+            )
             self.assertEqual(
                 c.USE_SLM, not c.EXPERIMENT_NAME.startswith("exp_G_finetune_F")
             )
@@ -88,28 +94,31 @@ class Conditions(unittest.TestCase):
         with self.assertRaises(ValueError):
             choose(self.all, "variants")
 
-    def test_web_is_shuffled_in_one_order(self):
+    def test_web_is_shuffled_and_split(self):
         rows = [
             {
-                "category": "City",
+                "category": category,
                 "modified_triple_sets": {"mtriple_set": [[f"S{i} | p | O{i}"]]},
-                "lex": {"text": [f"S{i} one.", f"S{i} two."]},
+                "lex": {"text": [f"S{i} one.", "", f"S{i} two."]},
             }
             for i in range(50)
+            for category in ("City", "Food")
         ]
         with tempfile.TemporaryDirectory() as d:
             path = Path(d) / "web.parquet"
             pq.write_table(pa.Table.from_pylist(rows), path)
-            lines = web(path)[0]
-            self.assertEqual(lines, web(path)[0])
-        order = {
-            key: [int(re.search(r"S(\d+)", x)[1]) for x in texts]
-            for key, texts in lines.items()
-        }
-        self.assertNotEqual(order["A1"], list(range(50)))
-        self.assertEqual(sorted(order["A1"]), list(range(50)))
-        for key in ("A2", "B", "B2"):
-            self.assertEqual(order[key], order["A1"])
+            splits = web(path)
+            self.assertEqual(splits, web(path))
+        order = {k: [int(t[0][0][1:]) for t, _ in v] for k, v in splits.items()}
+        # random.seed(42); random.shuffle(entries); first 80 %, next 10 %
+        expected = list(range(50))
+        random.Random(42).shuffle(expected)
+        self.assertEqual(order, {"train": expected[:40], "dev": expected[40:45]})
+        i = order["train"][0]
+        self.assertEqual(
+            splits["train"][0],
+            ([[f"S{i}", "p", f"O{i}"]], [f"S{i} one.", f"S{i} two."]),
+        )
 
     def test_wiki_text_is_cleaned(self):
         rows = ["", " = Title = \n", " a turn @-@ based game , 1 @,@ 990 units . \n"]
@@ -135,14 +144,72 @@ class Conditions(unittest.TestCase):
         self.assertEqual(keep_loss(x, None, 0.7).item(), 4.5)
 
     def test_formats(self):
+        # Expected strings were produced by the original prepare_finetune_data.py.
         d = formats(
-            ["Paris | country | France"],
-            ["Paris is in France.", "In France lies Paris."],
+            [
+                ["11_Diagonal_Street", "buildingStartDate", '"1978"'],
+                ["Agra Airport", "cityServed", "Agra,  Uttar Pradesh"],
+            ],
+            ["First text.", "Second text."],
         )
-        self.assertEqual(d["B2"].split("<text> ")[1].split(" </text>")[0], d["A2"])
-        self.assertEqual(d["B"].split("<text> ")[1].split(" </text>")[0], d["A1"])
+        graph = (
+            "<rdf>:11_Diagonal_Street :buildingStartDate :1978 . "
+            ":Agra_Airport :city :Agra,_Uttar_Pradesh .</rdf>"
+        )
+        self.assertEqual(d["A1"], ["First text."])
+        self.assertEqual(d["A2"], ["First text.", "Second text."])
+        self.assertEqual(d["B"], [graph + " First text."])
+        self.assertEqual(d["B2"], [graph + " First text.", graph + " Second text."])
         self.assertEqual(repeat([]), 0)
         self.assertAlmostEqual(repeat("ababa"), 0.5)
+
+    def test_tokenizer_and_streams(self):
+        text = ["the runway of an airport", "a city in the north"] * 20
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            with (d / "plain.model").open("wb") as w:
+                spm.SentencePieceTrainer.train(
+                    sentence_iterator=iter(text),
+                    model_writer=w,
+                    vocab_size=40,
+                    hard_vocab_limit=False,
+                    pad_id=0,
+                    unk_id=1,
+                    bos_id=2,
+                    eos_id=3,
+                    minloglevel=2,
+                )
+            add_symbols(d / "plain.model", d / "rdf.model")
+            plain, rdf = (
+                spm.SentencePieceProcessor(model_file=str(d / f))
+                for f in ("plain.model", "rdf.model")
+            )
+            n = len(plain)
+            self.assertEqual(
+                [rdf.piece_to_id(x) for x in RDF_SYMBOLS], list(range(n, n + 6))
+            )
+            self.assertEqual(plain.encode(text[0]), rdf.encode(text[0]))
+            self.assertIn(rdf.piece_to_id("<rdf>"), rdf.encode("<rdf>the city</rdf>"))
+            records = encode(plain, text, d / "a.bin")
+            joined = encode(plain, text, d / "b.bin", joined=True)
+            a, b = (np.fromfile(d / f, dtype="<u2") for f in ("a.bin", "b.bin"))
+            self.assertEqual(((a == 3).sum(), (b == 3).sum(), b[-1]), (40, 1, 3))
+            self.assertTrue(np.array_equal(a[a != 3], b[b != 3]))
+            self.assertEqual((records, joined), ((len(a), 0), (len(b), 0)))
+
+    def test_added_symbols_keep_base(self):
+        c = build(Path("unused"), True)[1]
+        m = LanguageModel(c, 8000).eval()
+        x = torch.tensor([[10, 11, 12]])
+        with torch.no_grad():
+            before = m(x)[0]
+            mean = m.embedding.embedding.weight.mean(0)
+            m.resize_token_embeddings(8006)
+            after = m(x)[0]
+        self.assertEqual(after.shape[-1], 8006)
+        self.assertTrue(torch.equal(before, after[..., :8000]))
+        for row in m.embedding.embedding.weight[8000:]:
+            torch.testing.assert_close(row, mean)
 
     def test_cache_matches_full(self):
         c = build(Path("unused"), True)[1]

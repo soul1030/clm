@@ -165,12 +165,20 @@ def train_one(root, c, runs, device, manifest_sha, snapshot):
     c.save_config()
     initialize(c.SEED)
     train, val = streams(root, c)
-    ref = load_model(runs[0], device).requires_grad_(False) if c.USE_SLM else None
-    m = LanguageModel(c, c.VOCAB_SIZE)
+    ref = load_model(runs[0], device) if c.USE_SLM else None
+    # Every run starts with the plain 8,000 tokens.
+    m = LanguageModel(c, runs[0].VOCAB_SIZE)
     if c.STAGE == "continued":
         base = torch.load(model_file(runs[1]), map_location="cpu", weights_only=True)
         m.load_state_dict(base["model_state"], strict=True)
         del base
+        # RDF conditions have six more symbols. They start at the mean embedding, in the
+        # reference too, so that SLM can compare both models on the same tokens.
+        m.resize_token_embeddings(c.VOCAB_SIZE)
+        if ref is not None:
+            ref.resize_token_embeddings(c.VOCAB_SIZE)
+    if ref is not None:
+        ref.requires_grad_(False)
     m = m.to(device).train()
     opt = torch.optim.AdamW(
         m.parameters(),
