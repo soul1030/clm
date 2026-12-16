@@ -1,6 +1,7 @@
 """Expand PACLIC conditions through the shared Config class. No automatic training."""
 
 import csv
+import math
 import re
 import sys
 import json
@@ -36,6 +37,8 @@ def variant(v, paper):
     if (
         v["from"] not in paper
         or not re.fullmatch(r"[\w.^-]+", v["name"])
+        or v["name"].casefold()
+        in {".", "..", "full", "variants", "base", "reference", "n1", "core", "reverse"}
         or not change
         or set(change) - CHANGEABLE
     ):
@@ -45,17 +48,37 @@ def variant(v, paper):
         )
     stage, row, name, fmt, n = paper[v["from"]]
     n = change.pop("N", n)
-    if not isinstance(n, int) or n < 0:
+    if type(n) is not int or n < 0:
         raise ValueError(f"N must be a whole number, 0 or more: {v}")
+    for key, value in change.items():
+        if key == "USE_SLM":
+            valid = type(value) is bool
+        elif key in {"SEED", "MAX_STEPS", "WARMUP_STEPS"}:
+            valid = type(value) is int and value >= (1 if key == "MAX_STEPS" else 0)
+            if key == "SEED" and valid:
+                valid = value < 2**64
+        else:
+            valid = type(value) in (int, float) and math.isfinite(value)
+            if valid:
+                valid = {
+                    "SLM_KEEP_RATIO": 0 < value <= 1,
+                    "DROPOUT": 0 <= value < 1,
+                    "FINETUNE_LR": value > 0,
+                    "WEIGHT_DECAY": value >= 0,
+                }[key]
+        if not valid:
+            raise ValueError(f"Invalid variant value: {key}={value!r}")
     row = dict(row, **change, EXPERIMENT_NAME=v["name"], WIKITEXT_MIX_MULTIPLIER=n)
     return stage, row, name, fmt, n
 
 
-def build(root, pilot=False, micro=None, seed=None):
+def build(root, pilot=False, micro=None, seed=None, mode="original"):
+    if mode not in {"original", "paper"}:
+        raise ValueError("Unknown data mode")
     s = settings()
     stages = [(k, s[k], None, None, None) for k in ("reference", "base")]
     for name, fmt, slm, tag in s["series"]:
-        is_rdf = fmt.startswith("B")
+        is_rdf = mode == "original" and fmt.startswith("B")
         for n in s["ratios"]:
             row = dict(
                 s["continued"],
@@ -78,6 +101,8 @@ def build(root, pilot=False, micro=None, seed=None):
             "SEED": seed if seed is not None else s["seed"],
             **s["common"],
             **row,
+            "DATA_MODE": mode,
+            "TOKENIZER_TYPE": "unigram" if mode == "original" else "sentencepiece_bpe",
             "CHECKPOINT_ROOT": str(root / "checkpoints"),
             "UNIGRAM_MODEL_PATH": str(root / "data" / tokenizer),
             "FINETUNE_DATA_DIR": str(root / "data"),
@@ -92,7 +117,7 @@ def build(root, pilot=False, micro=None, seed=None):
                 MAX_STEPS=2,
                 EVAL_STEPS=1,
                 TRAIN_LENGTH=48,
-                SEQ_LEN=512,
+                SEQ_LEN=1024,
                 N_LAYERS=2,
                 N_HEADS=4,
                 N_KV_HEADS=4,
@@ -144,7 +169,7 @@ def build(root, pilot=False, micro=None, seed=None):
         runs.append(c)
     if (
         len(paper) != PAPER - 2
-        or len({r.EXPERIMENT_NAME for r in runs}) != len(runs)
+        or len({r.EXPERIMENT_NAME.casefold() for r in runs}) != len(runs)
         or len({(r.CORPUS, r.USE_SLM, r.N) for r in runs[2:PAPER]}) != PAPER - 2
     ):
         raise ValueError("Missing or duplicated experiment")

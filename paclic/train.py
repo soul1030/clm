@@ -87,12 +87,32 @@ def fetch(streams, c, step):
     return torch.from_numpy(result), num
 
 
-def keep_loss(loss, ref, fraction):
-    if ref is None:
-        return loss.mean()
-    gap = loss.detach() - ref
-    indices = gap.topk(max(1, round(fraction * gap.numel())), sorted=False).indices
-    return loss.index_select(0, indices).mean()
+def selection_mask(loss, ref, fraction):
+    # Original trainer includes ties at the quantile boundary.
+    delta = (loss.detach() - ref).float()
+    return delta >= torch.quantile(delta, 1.0 - fraction)
+
+
+def training_loss(model, ref, x, y, c, device):
+    mask = None
+    if ref is not None and c.SLM_KEEP_RATIO < 1:
+        # Rank in eval mode so dropout does not perturb the selection.
+        with torch.no_grad():
+            model.eval()
+            try:
+                scores = token_loss(model, x, y, device)
+                baseline = token_loss(ref, x, y, device)
+                mask = selection_mask(scores, baseline, c.SLM_KEEP_RATIO)
+            finally:
+                model.train()
+    with amp(device):
+        logits = model(x)[0].flatten(0, 1)
+        targets = y.flatten()
+        if mask is not None:
+            logits, targets = logits[mask], targets[mask]
+        return F.cross_entropy(
+            logits, targets, ignore_index=0, label_smoothing=c.LABEL_SMOOTHING
+        )
 
 
 def amp(device):
@@ -150,7 +170,23 @@ def train_one(root, c, runs, device, manifest_sha, snapshot):
     signature = out / "run.json"
     if signature.exists():
         if json.loads(signature.read_text()) != json.loads(json.dumps(record)):
-            raise ValueError(f"Different run settings in {out}. Choose a new --root.")
+            prior = json.loads(signature.read_text())
+            current = json.loads(json.dumps(record))
+            diff = [
+                key
+                for key in sorted(set(prior) | set(current))
+                if prior.get(key) != current.get(key)
+            ]
+            if "config" in diff:
+                old, new = prior["config"], current["config"]
+                diff.extend(
+                    f"config.{key}"
+                    for key in sorted(set(old) | set(new))
+                    if old.get(key) != new.get(key)
+                )
+            raise ValueError(
+                f"Different run settings in {out}: {diff}. Choose a new --root."
+            )
     elif final.exists() or last.exists():
         raise ValueError(f"Unidentified weights in {out}")
     else:
@@ -218,15 +254,10 @@ def train_one(root, c, runs, device, manifest_sha, snapshot):
         for micro in batch.split(c.device_batch_size):
             ids = micro.to(device)
             x, y = ids[:, :-1], ids[:, 1:]
-            with torch.no_grad():
-                ref_loss = token_loss(ref, x, y, device) if ref is not None else None
-            per_token = token_loss(m, x, y, device)
-            loss = (
-                keep_loss(per_token, ref_loss, c.SLM_KEEP_RATIO) / c.accumulation_steps
-            )
+            loss = training_loss(m, ref, x, y, c, device) / c.accumulation_steps
             loss.backward()
             total = total + loss.detach()
-            del loss, per_token, ref_loss
+            del loss
         torch.nn.utils.clip_grad_norm_(m.parameters(), 1.0, error_if_nonfinite=True)
         opt.step()
         block_losses.append(total.item())

@@ -178,7 +178,7 @@ class Config:
             self.active_lr = self.FINETUNE_LR
             self.WARMUP_STEPS = getattr(self, 'WARMUP_STEPS', 500)
             self.DROPOUT = getattr(self, 'DROPOUT', 0.1)
-            self.WEIGHT_DECAY = 0.01
+            self.WEIGHT_DECAY = getattr(self, "WEIGHT_DECAY", 0.01)
             self.OPTIMIZER_BETAS = (0.9, 0.999)
             self.WEIGHT_TYING = True
             self.ROPE_POSITION_SCALE = 1.0

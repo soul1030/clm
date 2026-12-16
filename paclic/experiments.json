@@ -9,7 +9,7 @@
     "NORM_TYPE": "rmsnorm", "ACTIVATION_TYPE": "swiglu", "FFN_MULTIPLIER": 4,
     "TOKENIZER_TYPE": "unigram", "CREATE_TOKENIZER": false,
     "ADD_SPECIAL_TOKENS": false, "INSERT_EOF_TOKEN": true,
-    "OPTIMIZER_TYPE": "adamw", "LABEL_SMOOTHING": 0, "SLM_KEEP_RATIO": 0.7,
+    "OPTIMIZER_TYPE": "adamw", "LABEL_SMOOTHING": 0.15, "SLM_KEEP_RATIO": 0.7,
     "GPU_IDS": "0", "AUTO_TUNE_BATCH": false, "COMPILE_MODEL": false,
     "USE_CURRICULUM": false, "USE_DYNAMIC_STRIDE": false,
     "BASE_DEVICE_BATCH_SIZE": 4, "FINETUNE_DEVICE_BATCH_SIZE": 4,
@@ -32,7 +32,7 @@
     "MODE": "finetune", "PRESET": "target_wikitext103", "DATASET_NAME": "wikitext-103-raw-v1",
     "TRAIN_LENGTH": 1024, "FINETUNE_BATCH_SIZE": 64, "FINETUNE_LR": 0.00002,
     "BASE_BATCH_SIZE": 64, "MAX_STEPS": 10000, "EVAL_STEPS": 500,
-    "WARMUP_STEPS": 0, "DROPOUT": 0.1, "WEIGHT_DECAY": 0.01
+    "WARMUP_STEPS": 500, "DROPOUT": 0.1, "WEIGHT_DECAY": 0.01
   },
   "series": [
     ["Single",    "A1", true,  "A1_Deduplicated"],
@@ -50,6 +50,10 @@
     "shots": 4, "threshold": 3, "gamma": 0.05,
     "direct": {"max_new_tokens": 15, "temperature": 0.2},
     "raw": {"max_new_tokens": 30, "temperature": 0.8},
-    "bert_model": "roberta-large", "top_k": 50, "top_p": 0.9
+    "bert_model": "roberta-large",
+    "bert_revision": "722cf37b1afa9454edce342e7895e588b6ff1d59",
+    "bert_layers": 17,
+    "top_k": 50, "top_p": 0.9,
+    "presence_penalty": 0.6, "frequency_penalty": 0.4
   }
 }

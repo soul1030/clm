@@ -1,22 +1,23 @@
-# PACLIC ｜ 継続事前学習の実験設定
+# PACLIC 継続事前学習の再現実験
 
-論文「Structured and Natural Language Data in Continued Pre-Training: Towards Understanding Knowledge Representation and Accessibility in Language Models」の継続事前学習を、1つのGPUで動かせるように整理した実験用フォルダです。層数、学習率、更新回数、混合比などの設定値は論文の表1〜3と式2〜6に、文章データの作り方とトークナイザーは元のコード（共有版の iroha-machine）に合わせます。Config、LanguageModel、層定義、テキスト整形、4-shot 例は共有版のものを使い、元のフォルダは変更しません。
+同じ Base から始めて、学習データの形式、SLM の有無、WikiText の混合比によって MMLU の回答がどう変わるかを調べます。継続事前学習の数値と評価式は論文の表1・表3・式2〜6、既定のデータとトークナイザは共有版 `iroha-machine` に合わせています。
 
-**目的**　同じBaseから分岐させ、MultiとRDF Multiで反復率が変わるかを調べます。原著の実行ログや重みがなくても学習を開始できます。これは記載条件の再構成であり、保存済みスコアの一致を保証しません。
+**元コードとの入出力比較は [CHECKS.md](CHECKS.md) にまとめました。** 全量のデータ準備と縮小モデルの動作を確認しました。論文規模での学習と掲載スコアの再現は未検証です。
 
-## 最初の操作
+## 実行手順
 
-`paclic` ディレクトリ内で実行します。Python 3.12、PyTorch 2.8の環境でテストしました。GPU本実験は、研究室のCUDA版PyTorchが入った環境で実行してください。最初に公開データのダウンロードが必要です。
+`paclic` 内で実行します。検証環境は Python 3.12、PyTorch 2.8 です。本実験では CUDA 版 PyTorch と GPU 1台を使います。初回は公開データを取得し、BERTScore を使うときに RoBERTa-large も取得します。
 
 ```bash
 python -m pip install -r requirements.txt
-python run.py plan
-python run.py pilot
+python run.py plan --suite full
+python -m unittest discover -s tests -v
+python run.py pilot --suite core --with-bert
 ```
 
-- **plan** は設定確認のみ。データを取得せず学習も開始しません。
-- **pilot** は既定でCPU、2層、幅64、学習長48、各段階2更新、4科目各1問で動作確認します。結果は runs/pilot に保存します。BERTScoreも試す場合は `python run.py pilot --with-bert`。初回は追加でRoBERTa-largeの重みを取得します。
-- **本実験** は1 GPUを想定。以下は処理を分けて実行する例です。最初の学習は参照モデルとBaseの構築を含み、時間がかかります。準備済みデータと完了済みの重みは同じ条件なら再利用します。
+`plan` は設定の表示のみです。`pilot` は CPU、2層、幅64、系列長48、実効バッチ4で各段階を2回更新し、各科目の先頭1問を評価します。`--with-bert` を省けば BERTScore の取得も採点も行いません。
+
+本実験の最小構成は次の3コマンドです。`prepare` だけなら GPU は不要です。
 
 ```bash
 python run.py prepare
@@ -24,102 +25,51 @@ python run.py train --suite core
 python run.py eval --suite core
 ```
 
-まとめて実行する場合は `python run.py all --suite core`。CUDA機器を選ぶ場合はシェルの CUDA_VISIBLE_DEVICES で指定します。メモリに余裕がなければ最初から全コマンドに `--micro 2 --root runs_m2` を付けます。比較中は同じ値に揃えてください。実効バッチは勾配蓄積で維持します。モデルの保存先を変えたい場合も --root を使えます。
+全条件を続けて実行するには `python run.py all --suite full` を使います。完了済みで条件が一致する重みは再利用します。表のモデル数には、SLM の参照モデルを含めていません。
 
-## 条件選択
+| `--suite` | 評価するモデル | モデル数 |
+|---|---|---:|
+| `base` | Base のみ | 1 |
+| `core`（既定） | Base と Multi・RDF Multi の SLM 有効、n=1 | 3 |
+| `reverse` | core に同じ2系列の n=5 を追加 | 5 |
+| `n1` | Base と n=1 の全8系列 | 9 |
+| `full` | Base と4形式 × SLM 2通り × n 4通り | 33 |
 
-| --suite | 学習・評価対象 | 主な使い方 |
-|---|---|---|
-| core（既定） | Base、Multi ONとRDF Multi ONのn=1 | まず行う3モデル比較 |
-| reverse | coreと同じ2系列のn=5を追加 | 混合倍率を変えたときの反復率の逆転を検証 |
-| n1 | Baseとn=1の8条件 | 構造とSLMの比較 |
-| full | Baseと全32条件 | 4形式 × SLM 2通り × n 4通り |
-| base | Baseのみ | 事前学習まで |
-| variants | Baseと、値を変えて追加した条件 | 下の「値を変えた条件を足す」 |
-| 個別の実験ID | Baseと指定の継続学習1条件 | 例は下記 |
+`--suite reference` は参照モデルの学習用です。条件名を直接指定すると Base とその1条件を選べます。[conditions.csv](conditions.csv) は `python run.py plan --suite full --csv conditions.csv` で出力した一覧です。[archive_comparison.csv](archive_comparison.csv) は以前の保存設定・旧評価値との対照表です。新しい評価の計算には使いません。
 
-いずれもSLM用の小型参照モデルを最初に用意します。これは評価対象のBaseに含めません。全条件を一覧表示するコマンドと、1条件だけ追加で学習するコマンドです。
+## 継続事前学習の設定
 
-```bash
-python run.py plan --suite full --csv my_conditions.csv
-python run.py train --suite 'exp_G_finetune_B2_Inclusive^5'
-```
+- **表1** に合わせて decoder-only Transformer は12層、12ヘッド、幅768、埋め込み128、系列長1,024、実効バッチ64、AdamW、ピーク学習率 2×10⁻⁵、10,000更新とします。早期終了は使いません。
+- **表3と第4.2節** に合わせ、WebNLG 1 に対する WikiText-103 のトークン倍率 n を 0、1、5、10 とします。等長系列を別々に抽出し、累積系列数の丸め誤差を 0.5 以下に抑えます。n=1 で毎更新32系列ずつ、全体で各327,680,000予測位置です。これは SLM 適用前の数です。旧コードのファイル単位の混合とは抽出順が変わります。
+- **SLM** は各マイクロバッチで、対象モデルと凍結した参照モデルのトークン損失の差を評価モードで計算します。上位70%を選び、境界で同値のものを含めます。旧コードの事前計算配列に依存せず、同じ入力上で参照損失を計算します。
+- **論文で指定のない設定** は共有版を参考にしました。参照モデルは WikiText-2 で4層・幅256・5,000更新、Base は WikiText-103 で12層・幅768・50,000更新、SLM 有効です。継続学習は warmup 500、cosine decay、dropout 0.1、weight decay 0.01、label smoothing 0.15、seed 42 です。全条件を [experiments.json](experiments.json) で確認できます。
 
-### 値を変えた条件を足す
+## データの選び方
 
-論文の32条件はそのままにして、`experiments.json` の `variants` に追加します。次の例は、混合倍率2の条件と、seedだけを変えた条件です。
+**既定の `--data-mode original`** では、[sources.json](sources.json) の公開ファイルを SHA-256 で検査します。WebNLG `release_v3.0_en` の train から Airport、Building、City、Monument の `modified_triple_sets` と参照文を取得します。取得順を固定して seed 42 でシャッフルし、2,744 / 343 / 343 件に分割します。dev は学習中の確認にのみ使い、test は学習しません。
 
-```json
-"variants": [
-  {"from": "exp_G_finetune_B2_Inclusive^1", "name": "B2_n2", "set": {"N": 2}},
-  {"from": "exp_G_finetune_A2_Inclusive^1", "name": "A2_seed43", "set": {"SEED": 43}}
-]
-```
+| 形式 | 元データ1件から作るレコード | train レコード数 |
+|---|---|---:|
+| Single / A1 | 最初の参照文 | 2,744 |
+| Multi / A2 | すべての参照文を1文ずつ | 7,197 |
+| RDF / B（元 B1） | `<rdf>:S :p :O .</rdf>` と最初の参照文 | 2,744 |
+| RDF Multi / B2 | 同じグラフを各参照文の前に繰り返す | 7,197 |
 
-- **from** は元にする論文の条件、**name** は新しい条件名（保存先のフォルダ名になります）、**set** は変える値です。
-- 変えられる値は N（混合倍率、0以上の整数）、FINETUNE_LR、MAX_STEPS、SLM_KEEP_RATIO、USE_SLM、WARMUP_STEPS、DROPOUT、WEIGHT_DECAY、SEED です。
-- 変えた値は継続事前学習だけに効きます。参照モデルとBaseは学習済みのものを使い回すので、後から条件を足しても学習し直しません。
+WikiText-2 の train・validation・test から SentencePiece Unigram 8,000語を作ります。語彙の作成には検証・テスト部分も使う点に注意してください。RDF 系列だけは元コードと同じ6記号を末尾に加え、8,006語にします。元の ID を維持し、Base と参照モデルの追加埋め込みをそれぞれの平均値で初期化します。旧実行時の並列処理順は不明なため、WikiText の記事結合・整形は4,096行ずつに固定し、端数も残します。
 
-```bash
-python run.py plan --suite variants
-python run.py train --suite variants
-python run.py eval --suite variants
-```
+**論文のデータ記述も試す場合** は `python run.py all --suite core --data-mode paper` を使います。第3.2・4.2節と表2を参考に、WebNLG 2017 の公式 train / dev、Multi の参照文連結、構造タグ、全系列共通の BPE 8,000語を使います。BPE の学習対象を WikiText-2 train に限定すること、タグを語彙内に含めること、byte fallback を使うことは今回の実装上の選択です。複数トリプルのグラフは1件として保持します。旧コードとの一致検証は `original` を対象にしています。
 
-1条件だけなら `--suite B2_n2` のように条件名を指定します。
+## 評価の読み方
 
-## データの作り方
+- MMLU は地理198問と一般事実100問を In-Domain、形式論理126問と天文学152問を Out-of-Domain とします。`in`、`out`、`all` は各問の等重み平均です。選択肢を判別できない設問も残し、`manifest.json` の `evaluation_audit` に記録します。
+- **MCQ** は元コードの `mmlu_official` と同じ4例・`A.` 形式を使い、次トークンの A〜D のうち logit が最大のものを採用します。**Direct QA** は選択肢なしの4例付き、最大15トークン、温度0.2です。正答との BERTScore F1 に `exp(−0.05 × max(0, N−3))` を掛けます。N は EOS を除く生成トークン数です。空回答は0で、同義語の部分一致による加点はしません。RoBERTa-large の版と層は設定ファイルに固定しています。
+- `bert_f1_pct` は Direct QA の減衰前の値です。補助評価の `raw` は質問のみ、最大30トークン、温度0.8です。両方とも top-k 50、top-p 0.9、presence penalty 0.6、frequency penalty 0.4 です。各回答で「1 − 異なる bigram 数 / 全 bigram 数」を単語とトークンの両方で計算し、長さ2未満は0とします。
+- 既定の `--generation causal` はプロンプトも因果マスク付きで処理し、EOS の ID 3 で停止します。**元コードとの照合**には `python run.py eval --suite core --generation original` を使います。旧版ではキャッシュ初期化時のマスクがなく、終了判定に使った PAD の ID 0 が無効扱いになるため、Direct は毎回15トークンに達し、式6の減衰係数が約0.549で固定されます。生成設定で学習と MCQ は変わりません。
 
-共有版の prepare_finetune_data.py、text_cleaner.py、dataset.py、tokenizer.py、main.py と同じ手順です。`python run.py prepare` がまとめて行い、系列の切り出しは学習中に行います。
+## 出力と追試
 
-1. **トークナイザー**　WikiText-2の学習・検証・テスト用の全文を `clean_text` で整え、SentencePiece Unigramで8,000語を学習します。RDFを含む2形式だけは、`<rdf>` `</rdf>` など6記号を後から足した8,006語の版を使います。
-2. **WikiText**　1行ずつ `clean_text` で整え、つなげて1本のトークン列にします。終了記号は最後に1つだけです。
-3. **WebNLG**　v3.0の学習用から空港、都市、建物、記念碑を取り出し、seed 42で並べ替えて8:1:1に分けます。1件は三つ組のまとまりと、それを説明する1つ以上の英文です。ここから4形式のレコードを作り、レコードごとに終了記号を付けます。学習用と検証用だけを使い、残りの1割は使いません。
-4. **系列**　トークン列のランダムな位置から1,024トークンを切り出し、WebNLG 1 に対して WikiText を n の割合で混ぜます。
+`runs/paper/` が本実験、`runs/pilot/` が縮小実験です。`--data-mode paper` では `runs/paper-inputs/` の下に分けます。データは `data/manifest.json`、学習条件と親モデルのハッシュは各モデルの `run.json`、評価は `evaluation/causal/full-bert/core/scores.json` などに記録します。同じフォルダの JSONL に質問 ID・生成 ID・文章・終了理由・得点を保存します。同じ評価条件で再実行すると結果を更新します。`--limit 2 --skip-bert` は各科目2問の簡易評価で、Direct QA 得点は出しません。
 
-三つ組 `Agra_Airport | runwayLength | 1818.0` に英文が2つある場合は、次のようになります。
+検証間隔ごとに保存した `resume.pt` から同じコマンドで再開できます。途中の重みを残す場合は `--snapshot 2500` を付けます。メモリが不足する場合は全段階で `--micro 2 --root runs/m2` を指定します。マイクロバッチは SLM の選択にも影響するため、比較時には固定してください。設定や学習コードを変えた場合は `--root` を分けます。
 
-| 形式 | レコード |
-|---|---|
-| Single | `1818 is the length of the runway of Agra Airport.` |
-| Multi | Singleの1件と `The length of the runway at Agra Airport is 1818.0.` の計2件 |
-| RDF | `<rdf>:Agra_Airport :runwayLength :1818.0 .</rdf> 1818 is the length of the runway of Agra Airport.` |
-| RDF Multi | 英文ごとに同じ `<rdf>…</rdf>` を前に付けた計2件 |
-
-論文の本文にはBPE、WebNLG 2017、`<subj>` などのタグが書かれていますが、共有版はUnigram、WebNLG v3.0、`<rdf>` を使います。ここでは共有版に合わせました。RDFの単語をつなぐ `_` などは、WikiText-2での出現が少なく未知語になることがあります。prepare は未知語の数を最後に表示し、manifest.json の unknown に記録します。
-
-## 設定の根拠と補完した部分
-
-| 段階 | データ | 層 / 幅 | 学習系列長 | 実効バッチ | ピーク学習率 | 更新回数 |
-|---|---|---|---:|---:|---:|---:|
-| 固定参照モデル作成 | WikiText-2 | 4 / 256 | 256 | 32 | 5e-4 | 5,000 |
-| Base作成、SLM ON | WikiText-103 | 12 / 768 | 512 | 128 | 5e-4 | 50,000 |
-| 継続事前学習 | WebNLG v3.0 + WikiText-103 | 12 / 768 | 1,024 | 64 | 2e-5 | 10,000 |
-
-- 表1の更新条件は継続事前学習に適用。Base構築の長さ、バッチ、学習率、更新回数は共有設定の exp_G_slm_target_768、参照モデルは ref_wikitext2 の設定を参考に補完しました。参照モデルは小型で、Baseと別に学習して固定します。
-- 12ヘッド、埋め込み128、語彙8,000。RDFとRDF Multiは、Baseの重みを読み込んだ後に6記号を足して8,006語にし、足した記号の埋め込みは既存の埋め込みの平均から始めます。SLMの参照モデルにも同じように足します。
-- AdamW、継続時のβは0.9と0.999、weight decay 0.01、dropout 0.1。学習率は共有版に合わせてコサイン減衰。継続時のwarmupは0、参照モデルは500、Baseは2,000。早期終了は無効、最後の更新を比較します。seedは42。SLMでは平滑化前の通常の交差エントロピーを用い、非SLMもラベル平滑化を0に統一します。
-- 1条件の継続学習は64 × 1,024 × 10,000 = 655,360,000予測位置。初回のcoreは参照モデル約4,096万、Base約32.8億、継続2条件約13.1億の計約46.3億予測位置。重複した学習例を含み、SLM選別前の値です。
-- 参照モデルと学習対象に同じ入力と次トークンを渡し、マイクロバッチ内で「対象の損失 − 参照の損失」の上位70%（端数は最も近い整数）を採用。事前計算した参照損失の欠落によるSLM無効化を避けるため、その場で計算します。マイクロバッチの大きさは選別に影響します。
-- 複数トリプルからなるグラフは分けずに使います。RDF Multiは英文の数だけ同じグラフを繰り返すため、Multiよりトークン数が多くなります。同じ更新回数でもWebNLGを読む回数は形式ごとに違うので、RDFの意味内容だけの効果とは断定できません。
-- n は WebNLG 1 に対する WikiText のトークン倍率。固定長の系列をソース単位でサンプリングします。n=1は毎更新32系列ずつ。n=5と10は累積で半系列以内の丸め誤差になるよう割り当てます。n=0はWebNLGのみ。ソース別の学習対象トークン数を記録します。
-
-## 再現性を確認する箇所
-
-1. `experiments.json` が入力設定、`conditions.csv` が解決後の一覧です。元の run_optimization_v2.1.py に直接貼る形式ではありません。元のパイプラインは系列のファイル数で混合し、別の評価処理を呼ぶため、今回は付属の run.py で実行します。
-2. `archive_comparison.csv` に 保存設定 と 旧評価結果 の値を並べました。旧反復率やDirect QAは参考値で、今回の実行結果とは別です。旧B2^1などは設定内の倍率が0。新設定では1としました。保存されたA2^10の設定は確認できませんでした。
-3. データの版とハッシュは sources.json に記録。初回取得先は Hugging Face の [WebNLG](https://huggingface.co/datasets/webnlg-challenge/web_nlg)、[WikiText](https://huggingface.co/datasets/Salesforce/wikitext)、[MMLU](https://huggingface.co/datasets/cais/mmlu) です。WebNLGは共有版の前処理と同じ版の release_v3.0_en の学習用を使います。
-4. Airport、Building、City、Monumentの4カテゴリの件数、トリプル数、参照文数は、prepare の後に manifest.json の web で確認できます。論文の約3,000トリプル・約8,000文と数え方が一致するかは不明です。devは学習中の参考値にだけ使い、モデル選択や最終評価に使いません。
-5. 論文図に近い傾向の確認には、In-Domainの raw_repeat_words_pct（質問のみの生成での単語bigram反復率）を参照。旧評価でBase 23.36%、Multi 53.95%、RDF Multi 20.42%。この割合はループした質問数の割合ではありません。各回答の「1 − 異なるbigram数 / 全bigram数」を平均しています。
-6. 主分析には同じDirect QA出力上で計測した direct_repeat_tokens_pct、direct_length_tokens、direct_eos_pct、bert_f1_pct、direct_qa_pct を並べます。質問ごとの生成文・トークンID・終了理由もJSONLに保存します。生成が短くなっただけで反復率が下がった可能性を確認できます。WikiTextには終了記号がほぼないため、Baseは自分から生成を止めにくく、終了記号付きのWebNLGで学習したモデルは止めやすくなります。Baseとの比較では direct_eos_pct もあわせて見てください。
-7. 評価は地理198＋一般事実100、形式論理126＋天文学152の計576問。Direct QAは4-shot、最大15トークン、温度0.2。参照正答へのBERTScore F1に exp(−0.05 × max(0, N−3)) を掛け、NはEOSを除く生成トークン数。空回答は0。RoBERTa-large、本番時は英語のbaseline再スケールなし。MCQは4-shot、次の1トークンのA〜Dで最大確率の記号を選びます。質問のみの補助生成は最大30、温度0.8。top-k 50、top-p 0.9、追加の反復抑制は無効です。
-8. 共有コードとの差分は、混合比を系列数で正確に揃える、SLMの参照損失をその場で計算する、WikiTextを1行ずつ整える（共有版は多数の行をつないでから整えるため、行をまたいで記号や空白を消すことがある）、EOSをID 3で判定、プロンプトをキャッシュに入れる際の因果マスクを有効化、同義語一致の満点処理を使わず正答と直接比較、生成モード別に長さを記録、などです。図の固定値は集計に使いません。旧スコアとの大小から学習の効果を直接結論づけず、同じ実装・同じseed内のモデル間差を見てください。
-
-## 保存、再開、追試
-
-- runs/paper/data に shared.model（8,000語）、rdf.model（8,006語）、バイナリ化した系列、questions.jsonl、manifest.json を保存。runs/pilot は別です。既存の .pt は使いません。
-- 各モデルのディレクトリには config.json、run.json、metrics_*.json、checkpoint_final.pt、complete.json を保存します。run.json の parents で2つの継続モデルが同じBaseのハッシュを持つことを確認できます。重みのキーは model_state です。
-- 検証時の resume.pt にオプティマイザと乱数状態を保存し、完了時に削除します。同じコマンドで再開。設定・学習コード・デバイスを変更するときは --root を変えます。個別の中間状態も残すなら学習開始前に --snapshot 2500 を追加。12層の重みだけで1個約458 MB、全32条件の最終重みだけで約15 GB必要です。
-- 既定のcoreは runs/paper/evaluation/full-bert/core/scores.json と同じフォルダの各モデルのJSONLが成果です。評価のみ簡単に試す場合は `python run.py eval --limit 2 --skip-bert`。BERTScoreがないときはDirect QA得点を出しません。同じ評価条件の再実行でその出力を更新します。生成時の乱数は全モデルで共通です。
-- 別seedで学習から追試する例は `python run.py all --suite core --root runs43 --seed 43`。学習seedごとの傾向と、同一質問に対応づけた差を分けて評価します。
-- `python -m unittest discover -s tests -v` でネットワーク不要のテストを実行できます。検証記録は CHECKS.md を参照してください。
+追加条件は `experiments.json` の `variants` 配列に例えば `{"from":"exp_G_finetune_B2_Inclusive^1","name":"B2_n2","set":{"N":2}}` を追加し、`python run.py plan --suite variants` で確認します。標準32条件と共通の Base はそのまま使えます。

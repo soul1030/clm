@@ -10,9 +10,19 @@ import sentencepiece as spm
 import torch
 import plan
 from plan import build, choose
-from data import RDF_SYMBOLS, add_symbols, dump, encode, formats, web, wiki_rows
-from train import fetch, web_count, keep_loss, train
-from evaluate import repeat
+from data import (
+    RDF_SYMBOLS,
+    add_symbols,
+    dump,
+    encode,
+    formats,
+    web,
+    wiki_rows,
+    wiki_documents,
+    paper_formats,
+)
+from train import fetch, web_count, selection_mask, train
+from evaluate import generate, repeat
 from model import LanguageModel
 
 
@@ -94,6 +104,55 @@ class Conditions(unittest.TestCase):
         with self.assertRaises(ValueError):
             choose(self.all, "variants")
 
+    def test_variant_values(self):
+        def with_change(name="trial", **change):
+            v = {"from": "exp_G_finetune_A2_Inclusive^1", "name": name, "set": change}
+            settings = dict(plan.settings(), variants=[v])
+            with mock.patch.object(plan, "settings", return_value=settings):
+                return build(Path("unused"))
+
+        runs = with_change(WEIGHT_DECAY=0.05)
+        self.assertEqual(runs[-1].WEIGHT_DECAY, 0.05)
+        self.assertEqual(runs[2].WEIGHT_DECAY, 0.01)
+        for change in (
+            dict(N=True),
+            dict(USE_SLM="false"),
+            dict(SLM_KEEP_RATIO=0),
+            dict(SLM_KEEP_RATIO=1.1),
+            dict(MAX_STEPS=0),
+            dict(DROPOUT=-0.01),
+            dict(WEIGHT_DECAY=-1),
+            dict(SEED=-1),
+            dict(WARMUP_STEPS=1.5),
+            dict(FINETUNE_LR=0),
+            dict(name="core", N=1),
+            dict(name="..", N=1),
+        ):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                with_change(**change)
+
+    def test_paper_mode(self):
+        runs = build(Path("unused"), mode="paper")
+        self.assertTrue(
+            all(c.VOCAB_SIZE == 8000 and not c.ADD_SPECIAL_TOKENS for c in runs)
+        )
+        self.assertEqual(
+            [
+                (c.N, c.active_lr, c.active_eff_batch, c.MAX_STEPS, c.USE_SLM)
+                for c in runs
+            ],
+            [
+                (c.N, c.active_lr, c.active_eff_batch, c.MAX_STEPS, c.USE_SLM)
+                for c in self.all
+            ],
+        )
+        paper = paper_formats([["A_B", "location", "City"]], ["first", "second"])
+        self.assertEqual(paper["A2"], ["first second"])
+        self.assertEqual(
+            paper["B2"],
+            ["<triples> A B | location | City </triples> <text> first second </text>"],
+        )
+
     def test_web_is_shuffled_and_split(self):
         rows = [
             {
@@ -113,7 +172,10 @@ class Conditions(unittest.TestCase):
         # random.seed(42); random.shuffle(entries); first 80 %, next 10 %
         expected = list(range(50))
         random.Random(42).shuffle(expected)
-        self.assertEqual(order, {"train": expected[:40], "dev": expected[40:45]})
+        self.assertEqual(
+            order,
+            {"train": expected[:40], "dev": expected[40:45], "test": expected[45:]},
+        )
         i = order["train"][0]
         self.assertEqual(
             splits["train"][0],
@@ -130,6 +192,14 @@ class Conditions(unittest.TestCase):
             )
             self.assertEqual(list(wiki_rows([path], 1)), ["Title"])
 
+    def test_shard_boundaries(self):
+        rows = [" A <ref> ", "", " x </ref> B ", " ", " C ", " D "]
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "rows.parquet"
+            pq.write_table(pa.table({"text": rows}), path)
+            with mock.patch("data.WIKI_ROWS_PER_SHARD", 5):
+                self.assertEqual(list(wiki_documents([path])), ["A B", "C", "D"])
+
     def test_wrong_batch(self):
         with self.assertRaises(ValueError):
             build(Path("unused"), micro=3)
@@ -137,11 +207,11 @@ class Conditions(unittest.TestCase):
     def test_slm_selects_excess(self):
         x = torch.arange(10, dtype=torch.float, requires_grad=True)
         y = torch.tensor([0, 0, 0, 0, 0, 0, 0, 100, 100, 100], dtype=torch.float)
-        a = keep_loss(x, y, 0.7)
+        a = x[selection_mask(x, y, 0.7)].mean()
         self.assertEqual(a.item(), 3.0)
         a.backward()
         self.assertEqual((x.grad != 0).sum().item(), 7)
-        self.assertEqual(keep_loss(x, None, 0.7).item(), 4.5)
+        self.assertTrue(selection_mask(x, y, 1.0).all())
 
     def test_formats(self):
         # Expected strings were produced by the original prepare_finetune_data.py.
@@ -191,7 +261,7 @@ class Conditions(unittest.TestCase):
             self.assertEqual(plain.encode(text[0]), rdf.encode(text[0]))
             self.assertIn(rdf.piece_to_id("<rdf>"), rdf.encode("<rdf>the city</rdf>"))
             records = encode(plain, text, d / "a.bin")
-            joined = encode(plain, text, d / "b.bin", joined=True)
+            joined = encode(plain, [" ".join(text)], d / "b.bin", batch_size=1)
             a, b = (np.fromfile(d / f, dtype="<u2") for f in ("a.bin", "b.bin"))
             self.assertEqual(((a == 3).sum(), (b == 3).sum(), b[-1]), (40, 1, 3))
             self.assertTrue(np.array_equal(a[a != 3], b[b != 3]))
@@ -210,6 +280,28 @@ class Conditions(unittest.TestCase):
         self.assertTrue(torch.equal(before, after[..., :8000]))
         for row in m.embedding.embedding.weight[8000:]:
             torch.testing.assert_close(row, mean)
+
+    def test_generation_modes(self):
+        model = mock.Mock()
+        model.config.SEQ_LEN = 32
+        model.layers = [mock.Mock()]
+        model.generate.return_value = torch.tensor([[12, 13, 7, 3]])
+        sp = mock.Mock()
+        sp.encode.return_value = [12, 13]
+        sp.eos_id.return_value = 3
+        sp.decode.return_value = "word"
+        for mode, eos, finish, tokens in [
+            ("original", None, "limit", [7, 3]),
+            ("causal", 3, "eos", [7]),
+        ]:
+            cfg = dict(plan.settings()["evaluation"], generation=mode)
+            cfg["direct"]["max_new_tokens"] = 2
+            answer = generate(model, sp, "cpu", "prompt", "direct", cfg)
+            self.assertEqual(model.generate.call_args.kwargs["eos_token_id"], eos)
+            self.assertEqual(model.layers[0].attention.original_prefill, eos is None)
+            self.assertEqual(answer["finish"], finish)
+            self.assertEqual(answer["token_ids"], tokens)
+            self.assertEqual(answer["length_tokens"], len(tokens))
 
     def test_cache_matches_full(self):
         c = build(Path("unused"), True)[1]

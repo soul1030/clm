@@ -64,5 +64,17 @@
     "revision": "c30699e8356da336a370243923dbaf21066bb9fe",
     "path": "astronomy/test-00000-of-00001.parquet",
     "sha256": "bcdfe1afcb9421747b4edd8d426ac87d47fd4d03e7c3455bcb149d1ba14db228"
+  },
+  "web-dev": {
+    "repo": "webnlg-challenge/web_nlg",
+    "revision": "refs%2Fconvert%2Fparquet",
+    "path": "webnlg_challenge_2017/dev/0000.parquet",
+    "sha256": "60d1aaf4b4fba6f829a7f7369dff37c785aab749d871d642b30371391436ce2f"
+  },
+  "web-train": {
+    "repo": "webnlg-challenge/web_nlg",
+    "revision": "refs%2Fconvert%2Fparquet",
+    "path": "webnlg_challenge_2017/train/0000.parquet",
+    "sha256": "62b69f73f90b2bdd3bb4afc8367943f52a1d1b8526ac6644d0caf7663022df6e"
   }
 }
