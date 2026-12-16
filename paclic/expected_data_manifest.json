@@ -1,4 +1,5 @@
 {
+  "note": "data.py を変更する前の値。prepare をやり直した後、runs/paper/data/manifest.json の内容で置き換える",
   "pilot": false,
   "pipeline": "a1a9885c58604d3389cc334bcc08b9c59505bdd9b4b7700fd4f88b801c93252e",
   "sources": "45e215a8b5ea901647a067484e4d4221e819b2cc8e553bf962423542fba61608",

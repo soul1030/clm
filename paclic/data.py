@@ -1,7 +1,9 @@
 """Pinned sources, shared BPE vocabulary, 4 paired WebNLG corpora, MMLU."""
 import hashlib
 import json
+import random
 import shutil
+import sys
 import urllib.request
 from pathlib import Path
 import numpy as np
@@ -9,9 +11,15 @@ import pyarrow.parquet as pq
 import sentencepiece as spm
 
 HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE / 'iroha'))
+from text_cleaner import clean_text
+
 SOURCES = json.loads((HERE / 'sources.json').read_text())
 TAGS = ["<subj>", "</subj>", "<pred>", "</pred>", "<obj>", "</obj>",
         "<text>", "</text>", "<triples>", "</triples>"]
+# Separator of RDF Multi and end of a question. WikiText-2 alone may leave them out of the vocabulary.
+SYMBOLS = ["|", "?"]
+SHUFFLE_SEED = 42
 DOMAINS = {"high_school_geography": "in", "global_facts": "in",
            "formal_logic": "out", "astronomy": "out"}
 CATEGORIES = {"airport", "city", "building", "monument"}
@@ -57,8 +65,9 @@ def wiki_rows(paths, limit=None):
     for p in paths:
         for batch in pq.ParquetFile(p).iter_batches(4096, columns=['text']):
             for s in batch.column(0).to_pylist():
-                if s and s.strip():
-                    yield s.strip()
+                s = clean_text(s or '')
+                if s:
+                    yield s
                     n += 1
                     if limit and n >= limit:
                         return
@@ -73,7 +82,7 @@ def formats(triples, refs):
             'B2': f'<triples> {pipes} </triples> <text> {all_text} </text>'}
 
 def web(path):
-    result = {key: [] for key in ['A1','A2','B','B2']}
+    rows = []
     stats = dict(entries=0, triple_occurrences=0, references=0)
     graphs = set()
     for rec in pq.read_table(path).to_pylist():
@@ -87,10 +96,12 @@ def web(path):
         stats['entries'] += 1
         stats['triple_occurrences'] += len(triples)
         stats['references'] += len(refs)
-        for key, line in formats(triples,refs).items():
-            result[key].append(line)
+        rows.append(formats(triples,refs))
     stats['unique_graphs'] = len(graphs)
-    return result, stats, graphs
+    # The source lists entries about one subject together. Shuffle once, as the original
+    # prepare_finetune_data.py does, and keep the same order in all four formats.
+    random.Random(SHUFFLE_SEED).shuffle(rows)
+    return {key: [row[key] for row in rows] for key in ['A1','A2','B','B2']}, stats, graphs
 
 def encode(sp, lines, path):
     batch = []
@@ -107,9 +118,12 @@ def encode(sp, lines, path):
             write()
     return path.stat().st_size // 2
 
+def pipeline():
+    return {name: sha(HERE/name) for name in ['data.py','iroha/text_cleaner.py']}
+
 def verify(output, pilot):
     meta = json.loads((output/'manifest.json').read_text())
-    if meta['pilot'] != pilot or meta['pipeline'] != sha(__file__) or meta['sources'] != sha(HERE/'sources.json'):
+    if meta['pilot'] != pilot or meta['pipeline'] != pipeline() or meta['sources'] != sha(HERE/'sources.json'):
         raise ValueError('Different data pipeline or profile. Use a new data directory.')
     for k, expected in meta['files'].items():
         if sha(output/k) != expected:
@@ -122,18 +136,20 @@ def prepare(output, cache, pilot=False):
     output.mkdir(exist_ok=True,parents=True)
     cache.mkdir(exist_ok=True,parents=True)
     src = {k:get(cache,k) for k in SOURCES if not (pilot and k == 'wiki103-train-1')}
-    meta = dict(pilot=pilot,pipeline=sha(__file__),sources=sha(HERE/'sources.json'),
+    meta = dict(pilot=pilot,pipeline=pipeline(),sources=sha(HERE/'sources.json'),
                 counts={},web={},mmlu={}, files={})
     tok = output/'shared.model'
     # In-memory model writer prevents different absolute paths from changing the identity.
     with tok.open("wb") as w:
         spm.SentencePieceTrainer.train(sentence_iterator=wiki_rows([src['wiki2-train-0']]),
              model_writer=w, vocab_size=8000, model_type='bpe', num_threads=1, pad_id=0, unk_id=1,
-             bos_id=2, eos_id=3, user_defined_symbols=TAGS, character_coverage=0.9995,
+             bos_id=2, eos_id=3, user_defined_symbols=TAGS+SYMBOLS, character_coverage=0.9995,
              shuffle_input_sentence=False, minloglevel=2)
     sp = spm.SentencePieceProcessor(model_file=str(tok))
     if (len(sp), sp.eos_id(), sp.pad_id()) != (8000,3,0):
         raise ValueError('Tokenizer ID mismatch')
+    if any(sp.unk_id() in sp.encode(c) for c in SYMBOLS):
+        raise ValueError('Separator or question mark is unknown to the tokenizer')
     for key in ['wiki2','wiki103']:
         for split in ['train','validation']:
             name = key+'-'+split
@@ -167,5 +183,4 @@ def prepare(output, cache, pilot=False):
     return meta
 
 if __name__ == '__main__':
-    import sys
     prepare(Path(sys.argv[1]),Path(sys.argv[2]),'--pilot' in sys.argv)
