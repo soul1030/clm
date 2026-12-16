@@ -1,10 +1,15 @@
 from pathlib import Path
+import re
 import tempfile
 import unittest
+from unittest import mock
 import numpy as np
+import pyarrow as pa
+import pyarrow.parquet as pq
 import torch
+import plan
 from plan import build, choose
-from data import formats, dump
+from data import formats, dump, web, wiki_rows
 from train import fetch, web_count, keep_loss, train
 from evaluate import repeat
 from model import LanguageModel
@@ -14,7 +19,7 @@ class Conditions(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         torch.set_num_threads(2)
-        cls.all = build(Path("unused"))
+        cls.all = choose(build(Path("unused")), "full")
         cls.core = choose(cls.all, "core")
 
     def test_grid(self):
@@ -44,6 +49,77 @@ class Conditions(unittest.TestCase):
                 self.assertEqual(n, 32)
             if c.N == 0:
                 self.assertEqual(n, 64)
+
+    def test_changed_values(self):
+        def build_with(*variants):
+            s = dict(plan.settings(), variants=list(variants))
+            with mock.patch.object(plan, "settings", lambda: s):
+                return build(Path("unused"))
+
+        mix = {
+            "from": "exp_G_finetune_B2_Inclusive^1",
+            "name": "B2_n2",
+            "set": {"N": 2},
+        }
+        seed = {
+            "from": "exp_G_finetune_A2_Inclusive^1",
+            "name": "A2_seed43",
+            "set": {"SEED": 43, "FINETUNE_LR": 3e-5, "SLM_KEEP_RATIO": 0.5},
+        }
+        runs = build_with(mix, seed)
+        self.assertEqual(
+            [vars(c) for c in choose(runs, "full")], [vars(c) for c in self.all]
+        )
+        a, b = choose(runs, "variants")[2:]
+        self.assertEqual((a.CORPUS, a.N, a.WIKITEXT_MIX_MULTIPLIER), ("B2", 2, 2))
+        self.assertEqual((a.active_lr, a.SEED), (2e-5, 42))
+        self.assertEqual((b.CORPUS, b.N, b.active_lr), ("A2", 1, 3e-5))
+        self.assertEqual((b.SLM_KEEP_RATIO, b.SEED, runs[1].SEED), (0.5, 43, 42))
+        self.assertEqual(choose(runs, "B2_n2")[2:], [a])
+        for bad in (
+            dict(mix, **{"from": "unknown"}),
+            dict(mix, name="a/b"),
+            dict(mix, name=self.core[2].EXPERIMENT_NAME),
+            dict(mix, set={"D_MODEL": 64}),
+            dict(mix, set={"N": 0.5}),
+        ):
+            with self.subTest(bad), self.assertRaises(ValueError):
+                build_with(bad)
+        with self.assertRaises(ValueError):
+            choose(self.all, "variants")
+
+    def test_web_is_shuffled_in_one_order(self):
+        rows = [
+            {
+                "category": "City",
+                "modified_triple_sets": {"mtriple_set": [[f"S{i} | p | O{i}"]]},
+                "lex": {"text": [f"S{i} one.", f"S{i} two."]},
+            }
+            for i in range(50)
+        ]
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "web.parquet"
+            pq.write_table(pa.Table.from_pylist(rows), path)
+            lines = web(path)[0]
+            self.assertEqual(lines, web(path)[0])
+        order = {
+            key: [int(re.search(r"S(\d+)", x)[1]) for x in texts]
+            for key, texts in lines.items()
+        }
+        self.assertNotEqual(order["A1"], list(range(50)))
+        self.assertEqual(sorted(order["A1"]), list(range(50)))
+        for key in ("A2", "B", "B2"):
+            self.assertEqual(order[key], order["A1"])
+
+    def test_wiki_text_is_cleaned(self):
+        rows = ["", " = Title = \n", " a turn @-@ based game , 1 @,@ 990 units . \n"]
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "wiki.parquet"
+            pq.write_table(pa.table({"text": rows}), path)
+            self.assertEqual(
+                list(wiki_rows([path])), ["Title", "a turn-based game, 1,990 units."]
+            )
+            self.assertEqual(list(wiki_rows([path], 1)), ["Title"])
 
     def test_wrong_batch(self):
         with self.assertRaises(ValueError):

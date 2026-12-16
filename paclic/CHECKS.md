@@ -2,6 +2,21 @@
 
 この記録は実験パイプラインの動作確認です。学習済みモデルの性能を示す数値は含めません。
 
+## 2026-12-16の変更後の確認
+
+WebNLGの並べ替え、`|` と `?` の語彙への登録、WikiTextの整形、値を変えた条件の追加を行いました。学習コードとモデルは変更していません。下の「確認済み」のうち、入力、共有BPE、縮小試験、自動テストは変更前の記録です。
+
+Hugging Faceに接続できない環境で確認したため、WebNLGは別の配布元（件数は本番と一致）、WikiTextはWikiText-2の加工済み版、MMLUは仮の問題で代用しました。
+
+| 対象 | テスト結果 |
+|---|---|
+| 自動テスト | 10件成功。並べ替え、WikiTextの整形、値を変えた条件の3件を追加 |
+| 縮小試験 | pilot --suite full で全34モデルの学習と、Baseを含む33モデルの評価が完了（BERTScoreなし）。その後 variants に4条件（n=2、学習率3e-5、SLMの割合0.5、seed 43）を足し、参照モデルとBaseを使い回して完了 |
+| 入力 | 4形式のtrain各2,572件を系列から読み戻し、表2の書式と共有版の並べ替え順に一致。RDF Multiの区切り14,326個はすべて語彙内 |
+| 混合比 | 実サイズの90更新分で、WebNLGの割合はn=1が50.0%、n=2が33.3% |
+
+本番データでの `prepare` は未確認です。`expected_data_manifest.json` は変更前の値なので、`python run.py prepare` の完了後に `runs/paper/data/manifest.json` の内容で置き換えてください。変更前に作った `runs` は使えません。別の `--root` を指定するか、不要なら削除してください。
+
 ## 実施環境
 
 Linux、Python 3.12.16、PyTorch 2.8.0+cpu、NumPy 2.3.5、SentencePiece 0.2.1、PyArrow 20.0.0、bert-score 0.3.13、transformers 4.51.3。テスト時の roberta-large の取得版は 722cf37b1afa9454edce342e7895e588b6ff1d59 でした。再実行時のBERTモデルは環境のキャッシュまたは配布先の現行版を使います。
