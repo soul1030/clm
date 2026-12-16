@@ -65,10 +65,11 @@ WikiText-2 の train・validation・test から SentencePiece Unigram 8,000語�
 - **MCQ** は元コードの `mmlu_official` と同じ4例・`A.` 形式を使い、次トークンの A〜D のうち logit が最大のものを採用します。**Direct QA** は選択肢なしの4例付き、最大15トークン、温度0.2です。正答との BERTScore F1 に `exp(−0.05 × max(0, N−3))` を掛けます。N は EOS を除く生成トークン数です。空回答は0で、同義語の部分一致による加点はしません。RoBERTa-large の版と層は設定ファイルに固定しています。
 - `bert_f1_pct` は Direct QA の減衰前の値です。補助評価の `raw` は質問のみ、最大30トークン、温度0.8です。両方とも top-k 50、top-p 0.9、presence penalty 0.6、frequency penalty 0.4 です。各回答で「1 − 異なる bigram 数 / 全 bigram 数」を単語とトークンの両方で計算し、長さ2未満は0とします。
 - 既定の `--generation causal` はプロンプトも因果マスク付きで処理し、EOS の ID 3 で停止します。**元コードとの照合**には `python run.py eval --suite core --generation original` を使います。旧版ではキャッシュ初期化時のマスクがなく、終了判定に使った PAD の ID 0 が無効扱いになるため、Direct は毎回15トークンに達し、式6の減衰係数が約0.549で固定されます。生成設定で学習と MCQ は変わりません。
+- **反復を抑える補正なしの評価**には `python run.py eval --suite core --no-penalty` を使います。presence penalty と frequency penalty を 0 にして、結果を `evaluation/causal-no-penalty/` に保存します。既定の評価結果は残り、学習のやり直しも不要です。補正は生成した語だけでなく、質問文や4例に出た語にもかかります。論文には補正の記述がないため、反復率は両方で比べてください。
 
 ## 出力と追試
 
-`runs/paper/` が本実験、`runs/pilot/` が縮小実験です。`--data-mode paper` では `runs/paper-inputs/` の下に分けます。データは `data/manifest.json`、学習条件と親モデルのハッシュは各モデルの `run.json`、評価は `evaluation/causal/full-bert/core/scores.json` などに記録します。同じフォルダの JSONL に質問 ID・生成 ID・文章・終了理由・得点を保存します。同じ評価条件で再実行すると結果を更新します。`--limit 2 --skip-bert` は各科目2問の簡易評価で、Direct QA 得点は出しません。
+`runs/paper/` が本実験、`runs/pilot/` が縮小実験です。`--data-mode paper` では `runs/paper-inputs/` の下に分けます。データは `data/manifest.json`、学習条件と親モデルのハッシュは各モデルの `run.json`、評価は `evaluation/causal/full-bert/core/scores.json` などに記録します。同じフォルダの JSONL に質問 ID・生成 ID・文章・終了理由・得点を保存します。同じ評価条件で再実行すると結果を更新します。`experiments.json` の `evaluation` の値を直接変えた場合も同じ場所に上書きするので、残したい結果は先にフォルダ名を変えてください。`--limit 2 --skip-bert` は各科目2問の簡易評価で、Direct QA 得点は出しません。
 
 検証間隔ごとに保存した `resume.pt` から同じコマンドで再開できます。途中の重みを残す場合は `--snapshot 2500` を付けます。メモリが不足する場合は全段階で `--micro 2 --root runs/m2` を指定します。マイクロバッチは SLM の選択にも影響するため、比較時には固定してください。設定や学習コードを変えた場合は `--root` を分けます。
 

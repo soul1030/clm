@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 import random
 import tempfile
@@ -22,7 +23,7 @@ from data import (
     paper_formats,
 )
 from train import fetch, web_count, selection_mask, train
-from evaluate import generate, repeat
+from evaluate import evaluate, generate, repeat
 from model import LanguageModel
 
 
@@ -302,6 +303,32 @@ class Conditions(unittest.TestCase):
             self.assertEqual(answer["finish"], finish)
             self.assertEqual(answer["token_ids"], tokens)
             self.assertEqual(answer["length_tokens"], len(tokens))
+
+    def test_no_penalty_has_its_own_folder(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "data").mkdir()
+            (root / "data/questions.jsonl").write_text("")
+            (root / "data/manifest.json").write_text("{}")
+            # Only the reference, which is never scored, so no weights are needed.
+            for penalty in (True, False):
+                evaluate(
+                    root, self.all[:1], "cpu", "core", skip_bert=True, penalty=penalty
+                )
+            used = {}
+            for path in (root / "evaluation").rglob("scores.json"):
+                cfg = json.loads(path.read_text())["protocol"]
+                used[path.parent.relative_to(root / "evaluation").as_posix()] = (
+                    cfg["presence_penalty"],
+                    cfg["frequency_penalty"],
+                )
+        self.assertEqual(
+            used,
+            {
+                "causal/full-no-bert/core": (0.6, 0.4),
+                "causal-no-penalty/full-no-bert/core": (0.0, 0.0),
+            },
+        )
 
     def test_cache_matches_full(self):
         c = build(Path("unused"), True)[1]

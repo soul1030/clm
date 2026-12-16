@@ -53,6 +53,11 @@ def main():
         default="causal",
         help="causal (default): stop on EOS, original: reproduce archived cached generation",
     )
+    p.add_argument(
+        "--no-penalty",
+        action="store_true",
+        help="evaluate without presence and frequency penalty, saved in a folder of its own",
+    )
     p.add_argument("--csv", type=Path, help="save resolved plan as CSV")
     a = p.parse_args()
     if min(a.snapshot, a.limit) < 0:
@@ -102,6 +107,7 @@ def main():
             a.limit,
             a.skip_bert or (pilot and not a.with_bert),
             a.generation,
+            not a.no_penalty,
         )
 
 

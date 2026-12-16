@@ -142,9 +142,21 @@ def predict_mcq(m, sp, q, device, mc):
     return logits[[v[0] for v in cand]].argmax().item()
 
 
-def evaluate(root, runs, device, suite, limit=0, skip_bert=False, generation="causal"):
+def evaluate(
+    root,
+    runs,
+    device,
+    suite,
+    limit=0,
+    skip_bert=False,
+    generation="causal",
+    penalty=True,
+):
     cfg = settings()["evaluation"]
-    cfg["generation"] = generation
+    cfg["generation"] = folder = generation
+    if not penalty:
+        cfg.update(presence_penalty=0.0, frequency_penalty=0.0)
+        folder += "-no-penalty"
     questions = [
         json.loads(x) for x in (root / "data/questions.jsonl").read_text().splitlines()
     ]
@@ -165,7 +177,7 @@ def evaluate(root, runs, device, suite, limit=0, skip_bert=False, generation="ca
     tag = ("subset" + str(per) if per else "full") + (
         "-no-bert" if skip_bert else "-bert"
     )
-    dest = root / "evaluation" / generation / tag / suite
+    dest = root / "evaluation" / folder / tag / suite
     dest.mkdir(parents=True, exist_ok=True)
     scorer = None
     if not skip_bert:
