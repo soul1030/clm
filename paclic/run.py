@@ -17,7 +17,7 @@ def main():
     p.add_argument(
         "--suite",
         default="core",
-        help="reference / base / core / n1 / reverse / full / exact CPT name",
+        help="reference / base / core / n1 / reverse / full / variants / exact CPT name",
     )
     p.add_argument("--root", type=Path, default=Path("runs"))
     p.add_argument("--cache", type=Path, default=Path("cache"))
@@ -54,7 +54,8 @@ def main():
         print(
             f"{c.EXPERIMENT_NAME:36} n={str(c.N):4} SLM={int(c.USE_SLM)} LR={c.active_lr:g} "
             f"B={c.device_batch_size}x{c.accumulation_steps}={c.active_eff_batch} "
-            f"L={c.TRAIN_LENGTH} updates={c.MAX_STEPS}"
+            f"L={c.TRAIN_LENGTH} updates={c.MAX_STEPS} keep={c.SLM_KEEP_RATIO:g} "
+            f"warmup={c.WARMUP_STEPS} dropout={c.DROPOUT:g} wd={c.WEIGHT_DECAY:g} seed={c.SEED}"
         )
     if a.csv:
         export(runs, a.csv)
@@ -78,7 +79,12 @@ def main():
         train(root, runs, device, a.snapshot)
     if a.action in ("all", "pilot", "eval"):
         evaluate(
-            root, runs, device, a.limit, a.skip_bert or (pilot and not a.with_bert)
+            root,
+            runs,
+            device,
+            a.suite,
+            a.limit,
+            a.skip_bert or (pilot and not a.with_bert),
         )
 
 

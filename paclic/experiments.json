@@ -45,6 +45,7 @@
     ["RDF Multi", "B2", false, "F4_Inclusive"]
   ],
   "ratios": [0, 1, 5, 10],
+  "variants": [],
   "evaluation": {
     "shots": 4, "threshold": 3, "gamma": 0.05,
     "direct": {"max_new_tokens": 15, "temperature": 0.2},

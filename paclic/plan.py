@@ -1,6 +1,7 @@
 """Expand PACLIC conditions through the shared Config class. No automatic training."""
 
 import csv
+import re
 import sys
 import json
 from pathlib import Path
@@ -9,9 +10,44 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE / "iroha"))
 from config import Config
 
+PAPER = 34  # build() returns the reference, Base and the 32 paper conditions first
+# A variant may change these. They act on continued training only, so Base stays shared.
+CHANGEABLE = {
+    "DROPOUT",
+    "FINETUNE_LR",
+    "MAX_STEPS",
+    "N",
+    "SEED",
+    "SLM_KEEP_RATIO",
+    "USE_SLM",
+    "WARMUP_STEPS",
+    "WEIGHT_DECAY",
+}
+
 
 def settings():
     return json.loads((HERE / "experiments.json").read_text())
+
+
+def variant(v, paper):
+    """One extra continued run: a paper condition with some values changed."""
+    change = dict(v["set"])
+    if (
+        v["from"] not in paper
+        or not re.fullmatch(r"[\w.^-]+", v["name"])
+        or not change
+        or set(change) - CHANGEABLE
+    ):
+        raise ValueError(
+            f"Cannot use {v}. from: a paper condition, name: letters, digits and ._^-, "
+            f"set: at least one of {sorted(CHANGEABLE)}"
+        )
+    stage, row, name, fmt, n = paper[v["from"]]
+    n = change.pop("N", n)
+    if not isinstance(n, int) or n < 0:
+        raise ValueError(f"N must be a whole number, 0 or more: {v}")
+    row = dict(row, **change, EXPERIMENT_NAME=v["name"], WIKITEXT_MIX_MULTIPLIER=n)
+    return stage, row, name, fmt, n
 
 
 def build(root, pilot=False, micro=None, seed=None):
@@ -29,9 +65,12 @@ def build(root, pilot=False, micro=None, seed=None):
                 FINETUNE_VAL_FILE=fmt + "-dev.bin",
             )
             stages.append(("continued", row, name, fmt, n))
+    paper = {x[1]["EXPERIMENT_NAME"]: x for x in stages[2:]}
+    stages += [variant(v, paper) for v in s.get("variants", [])]
     runs = []
     for stage, row, name, fmt, n in stages:
         params = {
+            "SEED": seed if seed is not None else s["seed"],
             **s["common"],
             **row,
             "CHECKPOINT_ROOT": str(root / "checkpoints"),
@@ -42,7 +81,6 @@ def build(root, pilot=False, micro=None, seed=None):
             "CORPUS": fmt,
             "N": n,
             "PILOT": pilot,
-            "SEED": seed if seed is not None else s["seed"],
         }
         if pilot:
             params.update(
@@ -81,7 +119,7 @@ def build(root, pilot=False, micro=None, seed=None):
             or c.OPTIMIZER_TYPE != "adamw"
         ):
             raise ValueError("Incompatible setting")
-        if c.STAGE == "continued" and not pilot:
+        if c.STAGE == "continued" and not pilot and len(runs) < PAPER:
             expected = (12, 12, 12, 768, 128, 1024, 1024, 64, 2e-5, 10000, 0.7)
             actual = (
                 c.N_LAYERS,
@@ -100,17 +138,22 @@ def build(root, pilot=False, micro=None, seed=None):
                 raise ValueError(f"Off paper protocol: {actual}")
         runs.append(c)
     if (
-        len(runs) != 34
-        or len({r.EXPERIMENT_NAME for r in runs}) != 34
-        or len({(r.CORPUS, r.USE_SLM, r.N) for r in runs[2:]}) != 32
+        len(paper) != PAPER - 2
+        or len({r.EXPERIMENT_NAME for r in runs}) != len(runs)
+        or len({(r.CORPUS, r.USE_SLM, r.N) for r in runs[2:PAPER]}) != PAPER - 2
     ):
         raise ValueError("Missing or duplicated experiment")
     return runs
 
 
 def choose(runs, suite):
+    runs, variants = runs[:PAPER], runs[PAPER:]
     if suite == "full":
         return runs
+    if suite == "variants":
+        if not variants:
+            raise ValueError("Add conditions to variants in experiments.json first")
+        return runs[:2] + variants
     if suite == "base":
         return runs[:2]
     if suite == "reference":
@@ -127,14 +170,14 @@ def choose(runs, suite):
                 and (c.N == 1 or (suite == "reverse" and c.N == 5))
             )
         ]
-    matched = [c for c in runs[2:] if c.EXPERIMENT_NAME == suite]
+    matched = [c for c in runs[2:] + variants if c.EXPERIMENT_NAME == suite]
     if len(matched) != 1:
         raise ValueError(f"Unknown suite: {suite}")
     return runs[:2] + matched
 
 
 def export(runs, path):
-    fields = "STAGE EXPERIMENT_NAME FORMAT USE_SLM N TRAIN_LENGTH active_eff_batch device_batch_size accumulation_steps active_lr MAX_STEPS".split()
+    fields = "STAGE EXPERIMENT_NAME FORMAT USE_SLM N TRAIN_LENGTH active_eff_batch device_batch_size accumulation_steps active_lr MAX_STEPS SLM_KEEP_RATIO WARMUP_STEPS DROPOUT WEIGHT_DECAY SEED".split()
     with path.open("w", encoding="utf-8-sig", newline="") as f:
         w = csv.writer(f)
         w.writerow(fields + ["WikiText_fraction"])

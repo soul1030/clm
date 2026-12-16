@@ -130,7 +130,7 @@ def question(m, sp, q, device, cfg, seed):
     )
 
 
-def evaluate(root, runs, device, limit=0, skip_bert=False):
+def evaluate(root, runs, device, suite, limit=0, skip_bert=False):
     cfg = settings()["evaluation"]
     questions = [
         json.loads(x) for x in (root / "data/questions.jsonl").read_text().splitlines()
@@ -155,16 +155,7 @@ def evaluate(root, runs, device, limit=0, skip_bert=False):
     tag = ("subset" + str(per) if per else "full") + (
         "-no-bert" if skip_bert else "-bert"
     )
-    dest = (
-        root
-        / "evaluation"
-        / tag
-        / (
-            "suite-" + str(len(runs) - 1)
-            if len(runs) != 3
-            else runs[-1].EXPERIMENT_NAME
-        )
-    )
+    dest = root / "evaluation" / tag / suite
     dest.mkdir(parents=True, exist_ok=True)
     scorer = None
     if not skip_bert:
@@ -197,7 +188,8 @@ def evaluate(root, runs, device, limit=0, skip_bert=False):
         tmp = path.with_suffix(".part")
         with tmp.open("w", encoding="utf8") as f:
             for i, q in enumerate(questions):
-                seed = c.SEED + 2 * q["index"]
+                # Same sampling for every model, also when a variant was trained with its own seed.
+                seed = runs[0].SEED + 2 * q["index"]
                 initialize(seed)
                 row = question(m, sp, q, device, cfg, seed)
                 rows.append(row)
