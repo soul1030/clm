@@ -25,7 +25,7 @@ def prompts():
 def mcq(question, choices):
     return (
         f"Question: {question}\n"
-        + "".join(f"({a}) {b}\n" for a, b in zip("ABCD", choices))
+        + "".join(f"{a}. {b}\n" for a, b in zip("ABCD", choices))
         + "Answer:"
     )
 
@@ -54,7 +54,10 @@ def agg(rows):
         rs = [r for r in rows if group == "all" or r["domain"] == group]
         if not rs:
             continue
-        avg = lambda fn: statistics.mean(fn(r) for r in rs)
+
+        def avg(fn):
+            return statistics.mean(fn(r) for r in rs)
+
         info = {"questions": len(rs), "MCQ_pct": 100 * avg(lambda r: r["mcq_correct"])}
         for mode in ["direct", "raw"]:
             for key in [
@@ -84,19 +87,23 @@ def generate(m, sp, device, text, mode, cfg):
             "Prompt plus answer exceeds context. Do not silently truncate."
         )
     x = torch.tensor([ids], device=device)
+    original = cfg["generation"] == "original"
+    for layer in m.layers:
+        layer.attention.original_prefill = original
     y = m.generate(
         x,
         **opts,
-        eos_token_id=sp.eos_id(),
+        # Original SentencePiece path passed pad_id=0, disabling early stop.
+        eos_token_id=None if original else sp.eos_id(),
         top_k=cfg["top_k"],
         top_p=cfg["top_p"],
         no_repeat_ngram_size=0,
         repetition_penalty=1.0,
-        presence_penalty=0.0,
-        frequency_penalty=0.0,
+        presence_penalty=cfg["presence_penalty"],
+        frequency_penalty=cfg["frequency_penalty"],
     )
     new = y[0, len(ids) :].tolist()
-    end = bool(new and new[-1] == sp.eos_id())
+    end = bool(not original and new and new[-1] == sp.eos_id())
     if end:
         new.pop()
     return dict(metrics(sp.decode(new), new), finish="eos" if end else "limit")
@@ -110,14 +117,7 @@ def question(m, sp, q, device, cfg, seed):
     direct = generate(
         m, sp, device, qa + "Question: " + q["q"] + "\nAnswer:", "direct", cfg
     )
-    cand = [sp.encode(x) for x in "ABCD"]
-    if any(len(x) != 1 for x in cand) or len(set(t[0] for t in cand)) != 4:
-        raise ValueError("A/B/C/D must be four distinct individual tokens")
-    prompt = sp.encode(mc + mcq(q["q"], q["options"]))
-    if len(prompt) > m.config.SEQ_LEN:
-        raise ValueError("MCQ exceeds context")
-    logits = m(torch.tensor([prompt], device=device))[0][0, -1]
-    pred = logits[[v[0] for v in cand]].argmax().item()
+    pred = predict_mcq(m, sp, q, device, mc)
     return dict(
         id=q["id"],
         domain=q["domain"],
@@ -130,8 +130,21 @@ def question(m, sp, q, device, cfg, seed):
     )
 
 
-def evaluate(root, runs, device, limit=0, skip_bert=False):
+@torch.inference_mode()
+def predict_mcq(m, sp, q, device, mc):
+    cand = [sp.encode(x) for x in "ABCD"]
+    if any(len(x) != 1 for x in cand) or len(set(t[0] for t in cand)) != 4:
+        raise ValueError("A/B/C/D must be four distinct individual tokens")
+    prompt = sp.encode(mc + mcq(q["q"], q["options"]))
+    if len(prompt) > m.config.SEQ_LEN:
+        raise ValueError("MCQ exceeds context")
+    logits = m(torch.tensor([prompt], device=device))[0][0, -1]
+    return logits[[v[0] for v in cand]].argmax().item()
+
+
+def evaluate(root, runs, device, suite, limit=0, skip_bert=False, generation="causal"):
     cfg = settings()["evaluation"]
+    cfg["generation"] = generation
     questions = [
         json.loads(x) for x in (root / "data/questions.jsonl").read_text().splitlines()
     ]
@@ -149,29 +162,32 @@ def evaluate(root, runs, device, limit=0, skip_bert=False):
         ):
             qs.extend([q for q in questions if q["id"].startswith(key + "-")][:per])
         questions = qs
-    sp = spm.SentencePieceProcessor(model_file=str(root / "data/shared.model"))
-    if sp.eos_id() != 3 or sp.pad_id() != 0:
-        raise ValueError("Unexpected EOS/PAD")
     tag = ("subset" + str(per) if per else "full") + (
         "-no-bert" if skip_bert else "-bert"
     )
-    dest = (
-        root
-        / "evaluation"
-        / tag
-        / (
-            "suite-" + str(len(runs) - 1)
-            if len(runs) != 3
-            else runs[-1].EXPERIMENT_NAME
-        )
-    )
+    dest = root / "evaluation" / generation / tag / suite
     dest.mkdir(parents=True, exist_ok=True)
     scorer = None
     if not skip_bert:
         from bert_score import BERTScorer
+        from huggingface_hub import snapshot_download
+
+        model_dir = snapshot_download(
+            repo_id=cfg["bert_model"],
+            revision=cfg["bert_revision"],
+            allow_patterns=[
+                "config.json",
+                "model.safetensors",
+                "tokenizer.json",
+                "tokenizer_config.json",
+                "vocab.json",
+                "merges.txt",
+            ],
+        )
 
         scorer = BERTScorer(
-            model_type=cfg["bert_model"],
+            model_type=model_dir,
+            num_layers=cfg["bert_layers"],
             lang="en",
             rescale_with_baseline=False,
             device=str(device),
@@ -191,13 +207,17 @@ def evaluate(root, runs, device, limit=0, skip_bert=False):
         model_hashes[c.EXPERIMENT_NAME] = json.loads(
             (Path(c.save_dir) / "complete.json").read_text()
         )["sha256"]
+        sp = spm.SentencePieceProcessor(model_file=c.UNIGRAM_MODEL_PATH)
+        if (len(sp), sp.eos_id(), sp.pad_id()) != (c.VOCAB_SIZE, 3, 0):
+            raise ValueError("Tokenizer does not match " + c.EXPERIMENT_NAME)
         m = load_model(c, device)
         rows = []
         path = dest / (c.EXPERIMENT_NAME + ".jsonl")
         tmp = path.with_suffix(".part")
         with tmp.open("w", encoding="utf8") as f:
             for i, q in enumerate(questions):
-                seed = c.SEED + 2 * q["index"]
+                # Same sampling for every model, also when a variant was trained with its own seed.
+                seed = runs[0].SEED + 2 * q["index"]
                 initialize(seed)
                 row = question(m, sp, q, device, cfg, seed)
                 rows.append(row)
@@ -230,6 +250,8 @@ def evaluate(root, runs, device, limit=0, skip_bert=False):
             protocol=cfg,
             seed=runs[0].SEED,
             pilot=pilot,
+            data_mode=runs[0].DATA_MODE,
+            input_manifest=sha(root / "data" / "manifest.json"),
             bert=not skip_bert,
             per_subject_limit=per,
             models=results,

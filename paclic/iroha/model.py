@@ -81,7 +81,9 @@ class Attention(nn.Module):
 
         output = F.scaled_dot_product_attention(
             q, k, v, 
-            is_causal=(not use_cache or past_kv is None),  # causal prompt prefill, single-token cache steps 
+            # Original generation omitted masking during prompt prefill.
+            # Training and non-cached MCQ always remain causal.
+            is_causal=(not use_cache or (past_kv is None and not getattr(self, "original_prefill", False))),
             dropout_p=self.dropout.p if self.training else 0.0
         )
         output = output.transpose(1, 2)

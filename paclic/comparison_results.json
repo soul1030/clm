@@ -1,0 +1,401 @@
+{
+  "environment": {
+    "python": "3.12.14",
+    "device": "cpu",
+    "platform": "Windows",
+    "packages": {
+      "datasets": "3.6.0",
+      "tensorboard": "2.22.0",
+      "protobuf": "6.33.6",
+      "torch": "2.8.0",
+      "numpy": "2.2.6",
+      "pyarrow": "20.0.0",
+      "sentencepiece": "0.2.1",
+      "transformers": "4.51.3",
+      "bert-score": "0.3.13"
+    }
+  },
+  "wiki": {
+    "pieces_matched": 8000,
+    "wiki2-train": {
+      "rows": 36718,
+      "shards": 9,
+      "tokens": 2636876,
+      "sha256": "a982f3b49c2a7c014f4dc47c63c687a91e1b3fdb850b6083c14240439bb1a9cb",
+      "matched": true
+    },
+    "wiki2-validation": {
+      "rows": 3760,
+      "shards": 1,
+      "tokens": 102671,
+      "sha256": "88286482e7eb8b08611b045419f1657d75c28557733057ac3e861e55cb5df78f",
+      "matched": true
+    },
+    "wiki103-train": {
+      "rows": 1801350,
+      "shards": 440,
+      "tokens": 131749364,
+      "sha256": "fac6f949e99559d084488afdc2bb40c10cd057b2744db2f530899a853b60cd3e",
+      "matched": true
+    },
+    "wiki103-validation": {
+      "rows": 3760,
+      "shards": 1,
+      "tokens": 102671,
+      "sha256": "88286482e7eb8b08611b045419f1657d75c28557733057ac3e861e55cb5df78f",
+      "matched": true
+    }
+  },
+  "forward": {
+    "A2": {
+      "seed": 42,
+      "input_sha256": "451d7146543ac1516d2c04ad31beb0a16f1e522f3760e0d164f6377a3a58df32",
+      "logits_shape": [
+        1,
+        1024,
+        8000
+      ],
+      "max_logit_diff": 0.0
+    },
+    "B2": {
+      "seed": 42,
+      "input_sha256": "8561a0d560cd3f1275e1e20a58c457a3112e89b35620440a693914f541c3f41c",
+      "logits_shape": [
+        1,
+        1024,
+        8006
+      ],
+      "max_logit_diff": 0.0
+    }
+  },
+  "profiles": {
+    "original": {
+      "pilot": {
+        "causal": {
+          "models": 33,
+          "questions_per_model": 4,
+          "bert": true,
+          "checked_direct_qa": true
+        },
+        "original": {
+          "models": 33,
+          "questions_per_model": 4,
+          "bert": true,
+          "checked_direct_qa": true
+        }
+      },
+      "data_mode": "original",
+      "pipeline": {
+        "data.py": "22a6ffd195789b8d991d1d21c3013bc63386728dc5cbb383e146db51fefb1124",
+        "iroha/text_cleaner.py": "fb2037c77c44251d59f1d48d42aa49c690d55b31d55af294e1b08bb974a03f62"
+      },
+      "sources": "27e9f8d952e09f0dc57d602cd04ab421db96c6acef495e729069edcedb0e2baf",
+      "input_sha256": {
+        "web": "39c6d0fe08df8dc0755e54ad6389106ff55bbf2a3692761f85307f0cc4c481ab",
+        "wiki2-train-0": "e83889baabc497075506f91975be5fac0d45c5290b6b20582c8cd1e853d0c9f7",
+        "wiki2-validation-0": "204929b7ff9d6184953f867dedb860e40aa69c078fc1e54b3baaa8fb28511c4c",
+        "wiki2-test-0": "5f1bea067869d04849c0f975a2b29c4ff47d867f484f5010ea5e861eab246d91",
+        "wiki103-train-0": "74da360f23826045b3e6ac6375411fdb15f003030aa74f2596ed08b857cb9212",
+        "wiki103-train-1": "ba090ac30dbf5461e8dcbdd1a1b8e6f3cf9c2c756d64f0c1220450acd514f720",
+        "wiki103-validation-0": "204929b7ff9d6184953f867dedb860e40aa69c078fc1e54b3baaa8fb28511c4c",
+        "high_school_geography": "d083f0a37e9802ff70af8c0ccee95dc6836d80db74f45327519756327076a2c1",
+        "global_facts": "9e4b5a22ad1cbe5c58c21f6a96fe65bd0dbb05c8295e1db6fc57c9ee7676b6ef",
+        "formal_logic": "a9f917e01461be6ef71bf32248bf10c3a0580d2fef641255b265131bf29d876c",
+        "astronomy": "bcdfe1afcb9421747b4edd8d426ac87d47fd4d03e7c3455bcb149d1ba14db228"
+      },
+      "wiki_rows_per_shard": 4096,
+      "counts": {
+        "wiki2-train": 2636876,
+        "wiki2-validation": 102671,
+        "wiki103-train": 131749364,
+        "wiki103-validation": 102671,
+        "A1-train": 90019,
+        "A2-train": 239201,
+        "B-train": 364821,
+        "B2-train": 973317,
+        "A1-dev": 10992,
+        "A2-dev": 29418,
+        "B-dev": 44315,
+        "B2-dev": 118944,
+        "A1-test": 11220,
+        "A2-test": 29718,
+        "B-test": 44758,
+        "B2-test": 119740
+      },
+      "unknown": {
+        "wiki2-train": 3745,
+        "wiki2-validation": 43,
+        "wiki103-train": 189216,
+        "wiki103-validation": 43,
+        "A1-train": 54,
+        "A2-train": 145,
+        "B-train": 23246,
+        "B2-train": 62214,
+        "A1-dev": 5,
+        "A2-dev": 24,
+        "B-dev": 2824,
+        "B2-dev": 7623,
+        "A1-test": 9,
+        "A2-test": 26,
+        "B-test": 2768,
+        "B2-test": 7404
+      },
+      "web": {
+        "train": {
+          "entries": 2744,
+          "triple_occurrences": 8186,
+          "references": 7197,
+          "unique_graphs": 2729
+        },
+        "dev": {
+          "entries": 343,
+          "triple_occurrences": 1004,
+          "references": 909,
+          "unique_graphs": 342,
+          "graph_overlap_train": 2
+        },
+        "test": {
+          "entries": 343,
+          "triple_occurrences": 1024,
+          "references": 898,
+          "unique_graphs": 343
+        }
+      },
+      "mmlu": {
+        "high_school_geography": 198,
+        "global_facts": 100,
+        "formal_logic": 126,
+        "astronomy": 152
+      },
+      "files": {
+        "shared.model": "54408e557a4ec5827ee6d7606bef4b6bd94f793cb68a6eb544b863dc247c1949",
+        "questions.jsonl": "862940aa2a186508e9c66fb7cea6871b020fa416f08c526301e7bbb045084985",
+        "rdf.model": "9cb3f954148429a2cde9ea527eace54e75b2bf39fd601cf590bf09b8c16c48f3",
+        "wiki2-train.bin": "a982f3b49c2a7c014f4dc47c63c687a91e1b3fdb850b6083c14240439bb1a9cb",
+        "wiki2-validation.bin": "88286482e7eb8b08611b045419f1657d75c28557733057ac3e861e55cb5df78f",
+        "wiki103-train.bin": "fac6f949e99559d084488afdc2bb40c10cd057b2744db2f530899a853b60cd3e",
+        "wiki103-validation.bin": "88286482e7eb8b08611b045419f1657d75c28557733057ac3e861e55cb5df78f",
+        "A1-train.bin": "e0a02d9609dcbfed06769f042b227ae8612aeef64d4aa6e8a1d9a47db7737123",
+        "A2-train.bin": "c63c7db37336baae80f52088f56b57a727ff38368e870c760f3f2aebeb2dc25d",
+        "B-train.bin": "d5d5479342ce05a367c3ff146b733237184d0663e7990fb096987ac875b8d6a4",
+        "B2-train.bin": "a58266cf4900fd2af7b0e65e835df0b5d990da06edda0ebd5407f5006345b32a",
+        "A1-dev.bin": "3555bff68d3c83c870660adcebd9bb6fdfa34de2eaf1f08283040899fffc36bb",
+        "A2-dev.bin": "2d3ef19145a75b42661bbb054a21ed75740219aa393304de7ba1ae36a8578d02",
+        "B-dev.bin": "9d1a453ac631251de1e16f098912d00d90f1d8188d223ff49de62628d3e26d55",
+        "B2-dev.bin": "67b4522f0a98dc39fbfce995b5dc228621bc37f7cdbf9bf5c866bced8f32aeb9",
+        "A1-test.bin": "4401d05637b74c73712d124fab9affedf4dc3074b0e19c3212366e6fb590ca07",
+        "A2-test.bin": "27d9010bfce4b41342d7334c05c3f6a628561e6d0513284a66a45c61ffa36860",
+        "B-test.bin": "1ed3d3f3d356372112216ddd7422239f9c021455c2fd9a939f38ae7925731f22",
+        "B2-test.bin": "8cf4ec2ebd59278db21d88e75f260c32d515cef0cfed288d6b115903bc03225a"
+      },
+      "evaluation_audit": {
+        "unknown_questions": 62,
+        "choice_collision_count": 28,
+        "with_gold": 25
+      }
+    },
+    "paper": {
+      "pilot": {
+        "causal": {
+          "models": 3,
+          "questions_per_model": 4,
+          "bert": true,
+          "checked_direct_qa": true
+        }
+      },
+      "data_mode": "paper",
+      "pipeline": {
+        "data.py": "22a6ffd195789b8d991d1d21c3013bc63386728dc5cbb383e146db51fefb1124",
+        "iroha/text_cleaner.py": "fb2037c77c44251d59f1d48d42aa49c690d55b31d55af294e1b08bb974a03f62"
+      },
+      "sources": "27e9f8d952e09f0dc57d602cd04ab421db96c6acef495e729069edcedb0e2baf",
+      "input_sha256": {
+        "wiki2-train-0": "e83889baabc497075506f91975be5fac0d45c5290b6b20582c8cd1e853d0c9f7",
+        "wiki2-validation-0": "204929b7ff9d6184953f867dedb860e40aa69c078fc1e54b3baaa8fb28511c4c",
+        "wiki103-train-0": "74da360f23826045b3e6ac6375411fdb15f003030aa74f2596ed08b857cb9212",
+        "wiki103-train-1": "ba090ac30dbf5461e8dcbdd1a1b8e6f3cf9c2c756d64f0c1220450acd514f720",
+        "wiki103-validation-0": "204929b7ff9d6184953f867dedb860e40aa69c078fc1e54b3baaa8fb28511c4c",
+        "high_school_geography": "d083f0a37e9802ff70af8c0ccee95dc6836d80db74f45327519756327076a2c1",
+        "global_facts": "9e4b5a22ad1cbe5c58c21f6a96fe65bd0dbb05c8295e1db6fc57c9ee7676b6ef",
+        "formal_logic": "a9f917e01461be6ef71bf32248bf10c3a0580d2fef641255b265131bf29d876c",
+        "astronomy": "bcdfe1afcb9421747b4edd8d426ac87d47fd4d03e7c3455bcb149d1ba14db228",
+        "web-dev": "60d1aaf4b4fba6f829a7f7369dff37c785aab749d871d642b30371391436ce2f",
+        "web-train": "62b69f73f90b2bdd3bb4afc8367943f52a1d1b8526ac6644d0caf7663022df6e"
+      },
+      "wiki_rows_per_shard": 4096,
+      "counts": {
+        "wiki2-train": 2671593,
+        "wiki2-validation": 105869,
+        "wiki103-train": 132511052,
+        "wiki103-validation": 105869,
+        "A1-train": 84903,
+        "A2-train": 217108,
+        "B-train": 279105,
+        "B2-train": 373476,
+        "A1-dev": 11006,
+        "A2-dev": 28111,
+        "B-dev": 35632,
+        "B2-dev": 48035
+      },
+      "unknown": {
+        "wiki2-train": 0,
+        "wiki2-validation": 0,
+        "wiki103-train": 0,
+        "wiki103-validation": 0,
+        "A1-train": 0,
+        "A2-train": 0,
+        "B-train": 0,
+        "B2-train": 0,
+        "A1-dev": 0,
+        "A2-dev": 0,
+        "B-dev": 0,
+        "B2-dev": 0
+      },
+      "web": {
+        "train": {
+          "entries": 2572,
+          "triple_occurrences": 7163,
+          "references": 6601,
+          "unique_graphs": 2552
+        },
+        "dev": {
+          "entries": 322,
+          "triple_occurrences": 891,
+          "references": 812,
+          "unique_graphs": 322,
+          "graph_overlap_train": 4
+        }
+      },
+      "mmlu": {
+        "high_school_geography": 198,
+        "global_facts": 100,
+        "formal_logic": 126,
+        "astronomy": 152
+      },
+      "files": {
+        "shared.model": "9484548660e89ac36469dc1caa6a989ca429347d52803c59ede458df07d69f2c",
+        "questions.jsonl": "862940aa2a186508e9c66fb7cea6871b020fa416f08c526301e7bbb045084985",
+        "wiki2-train.bin": "0aeece0c8e734d4cc01e1a9995e4350fb346de3b61d6ce9bc606485e3845af6a",
+        "wiki2-validation.bin": "5b37522010c65e54ba7ea34474571459d80f8191c1bd8441b00ffc7b916f48f8",
+        "wiki103-train.bin": "718f6a078d6ea427fe9eb6689ac41b5550bcbaacdc207db1fc5922d661f7c6ba",
+        "wiki103-validation.bin": "5b37522010c65e54ba7ea34474571459d80f8191c1bd8441b00ffc7b916f48f8",
+        "A1-train.bin": "be2a5664738ad53b8e18d9699e4384776c0a28319123de78297df4bbf6979dec",
+        "A2-train.bin": "66e7fa007272052b6dbda9f16cfe727c839eeca1febe1e9c9c1647cdcc0d4d63",
+        "B-train.bin": "b49a16ed110ce87ce9aaf8c2a89ddbbb7ed9de2ac8b68f71a40ffa9d496ee35d",
+        "B2-train.bin": "2119ffcfc2cfba28782b482bf289060824eb255b3577c7b9153dcc2059e6b85f",
+        "A1-dev.bin": "3c663beb63beb9d78fdabb973049cbc69b8f916403fd68278586297717cc25a0",
+        "A2-dev.bin": "f51b86577f38293cef5febc754fd9541843d62cbcf1ad76fa0a76c0d730f9068",
+        "B-dev.bin": "3ddc7ed34b490a8c1d2e961c5ef92dc476fc31676ef30f9d05172ed18c6a626d",
+        "B2-dev.bin": "33e04108a172742e8316a7df7e746f461ba0809faa166ab6b90afbda10fdc4f1"
+      },
+      "evaluation_audit": {
+        "unknown_questions": 0,
+        "choice_collision_count": 0,
+        "with_gold": 0
+      }
+    }
+  },
+  "web": {
+    "A1-train": {
+      "records": 2744,
+      "tokens": 90019
+    },
+    "A2-train": {
+      "records": 7197,
+      "tokens": 239201
+    },
+    "B-train": {
+      "records": 2744,
+      "tokens": 364821
+    },
+    "B2-train": {
+      "records": 7197,
+      "tokens": 973317
+    },
+    "A1-dev": {
+      "records": 343,
+      "tokens": 10992
+    },
+    "A2-dev": {
+      "records": 909,
+      "tokens": 29418
+    },
+    "B-dev": {
+      "records": 343,
+      "tokens": 44315
+    },
+    "B2-dev": {
+      "records": 909,
+      "tokens": 118944
+    },
+    "A1-test": {
+      "records": 343,
+      "tokens": 11220
+    },
+    "A2-test": {
+      "records": 898,
+      "tokens": 29718
+    },
+    "B-test": {
+      "records": 343,
+      "tokens": 44758
+    },
+    "B2-test": {
+      "records": 898,
+      "tokens": 119740
+    }
+  },
+  "rdf_model_equal": true,
+  "training": {
+    "exp_G_finetune_A2_Inclusive^1": {
+      "updates": 12,
+      "micro_batches": 24,
+      "max_weight_diff": 0.0,
+      "max_logit_diff": 0.0
+    },
+    "exp_G_finetune_B2_Inclusive^1": {
+      "updates": 12,
+      "micro_batches": 24,
+      "max_weight_diff": 0.0,
+      "max_logit_diff": 0.0
+    },
+    "exp_G_finetune_F2_Inclusive^1": {
+      "updates": 12,
+      "micro_batches": 24,
+      "max_weight_diff": 0.0,
+      "max_logit_diff": 0.0
+    },
+    "exp_G_finetune_F4_Inclusive^1": {
+      "updates": 12,
+      "micro_batches": 24,
+      "max_weight_diff": 0.0,
+      "max_logit_diff": 0.0
+    }
+  },
+  "evaluation": {
+    "questions": 576,
+    "matched_mcq_logits_choices": 576,
+    "changed_length_penalties_on_identical_direct_outputs": 534,
+    "indistinguishable_mcq": 28,
+    "identical_token_ids": {
+      "raw": 576,
+      "direct": 576
+    },
+    "identical_decoded_text": {
+      "raw": 576,
+      "direct": 576
+    },
+    "causal": {
+      "questions": 576,
+      "identical_token_ids": {
+        "raw": 5,
+        "direct": 117
+      },
+      "identical_decoded_text": {
+        "raw": 5,
+        "direct": 117
+      }
+    },
+    "metric_inputs_per_mode": 1152
+  }
+}

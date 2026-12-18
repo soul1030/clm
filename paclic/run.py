@@ -17,7 +17,13 @@ def main():
     p.add_argument(
         "--suite",
         default="core",
-        help="reference / base / core / n1 / reverse / full / exact CPT name",
+        help="reference / base / core / n1 / reverse / full / variants / exact CPT name",
+    )
+    p.add_argument(
+        "--data-mode",
+        choices=["original", "paper"],
+        default="original",
+        help="original: v3 + Unigram, paper: 2017 + BPE",
     )
     p.add_argument("--root", type=Path, default=Path("runs"))
     p.add_argument("--cache", type=Path, default=Path("cache"))
@@ -41,6 +47,12 @@ def main():
         default=0,
         help="evaluation samples per subject, 0 means all",
     )
+    p.add_argument(
+        "--generation",
+        choices=["causal", "original"],
+        default="causal",
+        help="causal (default): stop on EOS, original: reproduce archived cached generation",
+    )
     p.add_argument("--csv", type=Path, help="save resolved plan as CSV")
     a = p.parse_args()
     if min(a.snapshot, a.limit) < 0:
@@ -48,13 +60,18 @@ def main():
     if a.with_bert and a.skip_bert:
         p.error("choose either --with-bert or --skip-bert")
     pilot = a.action == "pilot"
-    root = a.root.resolve() / ("pilot" if pilot else "paper")
-    runs = choose(build(root, pilot, a.micro, a.seed), a.suite)
+    root = a.root.resolve()
+    if a.data_mode == "paper":
+        root = root / "paper-inputs"
+    root = root / ("pilot" if pilot else "paper")
+    print("Data mode:", a.data_mode, "Root:", root)
+    runs = choose(build(root, pilot, a.micro, a.seed, a.data_mode), a.suite)
     for c in runs:
         print(
             f"{c.EXPERIMENT_NAME:36} n={str(c.N):4} SLM={int(c.USE_SLM)} LR={c.active_lr:g} "
             f"B={c.device_batch_size}x{c.accumulation_steps}={c.active_eff_batch} "
-            f"L={c.TRAIN_LENGTH} updates={c.MAX_STEPS}"
+            f"L={c.TRAIN_LENGTH} updates={c.MAX_STEPS} keep={c.SLM_KEEP_RATIO:g} "
+            f"warmup={c.WARMUP_STEPS} dropout={c.DROPOUT:g} wd={c.WEIGHT_DECAY:g} seed={c.SEED}"
         )
     if a.csv:
         export(runs, a.csv)
@@ -70,15 +87,21 @@ def main():
     ):
         p.error("CUDA unavailable. To test the pipeline use: python run.py pilot")
     if a.action in ("prepare", "all", "pilot", "train"):
-        meta = prepare(root / "data", a.cache, pilot)
+        meta = prepare(root / "data", a.cache, pilot, a.data_mode)
         print("Data:", meta["web"], meta["mmlu"])
     else:
-        verify(root / "data", pilot)
+        verify(root / "data", pilot, a.data_mode)
     if a.action in ("all", "pilot", "train"):
         train(root, runs, device, a.snapshot)
     if a.action in ("all", "pilot", "eval"):
         evaluate(
-            root, runs, device, a.limit, a.skip_bert or (pilot and not a.with_bert)
+            root,
+            runs,
+            device,
+            a.suite,
+            a.limit,
+            a.skip_bert or (pilot and not a.with_bert),
+            a.generation,
         )
 
 
