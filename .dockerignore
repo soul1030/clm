@@ -1,0 +1,16 @@
+*
+!Dockerfile
+!requirements.txt
+!gpt2_study/
+!gpt2_study/*.py
+!gpt2_study/configs/
+!gpt2_study/configs/*.json
+!gpt2_study/configs/*.yaml
+!gpt2_study/tests/
+!gpt2_study/tests/*.py
+**/__pycache__/
+**/.env*
+**/*.pyc
+**/*.pt
+**/*.bin
+**/*.safetensors
