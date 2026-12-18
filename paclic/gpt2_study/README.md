@@ -258,7 +258,10 @@ output_usd_per_million: null
 
 ```bash
 export JUDGE_API_BASE=http://localhost:11434/v1  # Ollamaの既定のポートの例
+unset JUDGE_API_KEY  # 認証不要の場合。外部APIのキーを引き継がない
 ```
+
+ループバック宛ての通信では、環境変数のプロキシと `.netrc` の認証情報を使わない。認証が必要な場合はローカルサーバー専用のキーを設定する。外部APIに戻すときは接続先とキーを両方設定し直す。
 
 ### 本評価前の校正
 

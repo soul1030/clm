@@ -167,13 +167,17 @@ def api_backend(j):
         if j["send_temperature"]:
             payload["temperature"] = j["temperature"]
         try:
-            r = requests.post(
-                base + "/chat/completions",
-                headers=headers,
-                json=payload,
-                timeout=j["timeout_seconds"],
-                allow_redirects=False,
-            )
+            # 同じ計算機宛ての設問・回答を環境のプロキシへ転送しない。
+            # ローカル接続には .netrc の認証情報も付加しない。
+            with requests.Session() as session:
+                session.trust_env = not local
+                r = session.post(
+                    base + "/chat/completions",
+                    headers=headers,
+                    json=payload,
+                    timeout=j["timeout_seconds"],
+                    allow_redirects=False,
+                )
         except (requests.Timeout, requests.ConnectionError):
             raise TemporaryFailure("timeout") from None
         if r.status_code in (401, 403):
@@ -185,11 +189,7 @@ def api_backend(j):
         body = r.json()
         usage = body.get("usage") or {}
         content = body["choices"][0]["message"]["content"]
-        if (
-            not isinstance(content, str)
-            or (key and key in content)
-            or base in content
-        ):
+        if not isinstance(content, str) or (key and key in content) or base in content:
             raise ValueError("不正な応答")
         return content, {
             k: usage[k]
