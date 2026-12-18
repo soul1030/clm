@@ -1,0 +1,14 @@
+# 研究室の CUDA 対応 torch は別途維持する。CPU 検証は torch 2.8.0。
+torch>=2.6,<3
+transformers==4.51.3
+peft==0.15.2
+accelerate==1.6.0
+huggingface-hub==0.36.2
+tokenizers==0.21.4
+bert-score==0.3.13
+numpy==2.2.6
+pyarrow==20.0.0
+matplotlib>=3.8,<4
+PyYAML>=6,<7
+filelock>=3.13
+requests>=2.32,<3

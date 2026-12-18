@@ -1,0 +1,11 @@
+*.jsonl
+*.npz
+*.npy
+*.parquet
+*.safetensors
+*.pt
+*.bin
+.env*
+.venv*
+/cache/
+/runs/
