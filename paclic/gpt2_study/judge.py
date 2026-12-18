@@ -2,6 +2,7 @@
 
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
+import ipaddress
 import json
 import math
 import os
@@ -124,22 +125,38 @@ class AuthenticationFailure(Exception):
     pass
 
 
+def loopback(host):
+    """同じ計算機で別プロセスとして動く推論サーバーの宛先か。"""
+    if host == "localhost":
+        return True
+    try:
+        return ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        return False
+
+
 def api_backend(j):
     import requests
 
     base = os.getenv(j["api_base_env"], "").rstrip("/")
-    key = os.getenv(j["api_key_env"])
+    key = os.getenv(j["api_key_env"]) or None
     url = urlsplit(base)
+    # 外部の API は HTTPS とキーが必須。同じ計算機の推論サーバーだけ http とキーなしを許す。
+    local = loopback(url.hostname)
     if (
-        not key
-        or url.scheme != "https"
+        url.scheme not in (("http", "https") if local else ("https",))
         or not url.hostname
+        or not (key or local)
         or url.username
         or url.password
         or url.query
         or url.fragment
     ):
-        raise ValueError("HTTPS の API base URL とキーを環境変数で設定してください")
+        raise ValueError(
+            "API base URL とキーを環境変数で設定してください。"
+            "http とキーなしは localhost・127.0.0.1・::1 の推論サーバーだけで使えます"
+        )
+    headers = {"Authorization": "Bearer " + key} if key else {}
 
     def send(msg):
         payload = dict(
@@ -152,7 +169,7 @@ def api_backend(j):
         try:
             r = requests.post(
                 base + "/chat/completions",
-                headers={"Authorization": "Bearer " + key},
+                headers=headers,
                 json=payload,
                 timeout=j["timeout_seconds"],
                 allow_redirects=False,
@@ -168,7 +185,11 @@ def api_backend(j):
         body = r.json()
         usage = body.get("usage") or {}
         content = body["choices"][0]["message"]["content"]
-        if not isinstance(content, str) or key in content or base in content:
+        if (
+            not isinstance(content, str)
+            or (key and key in content)
+            or base in content
+        ):
             raise ValueError("不正な応答")
         return content, {
             k: usage[k]
