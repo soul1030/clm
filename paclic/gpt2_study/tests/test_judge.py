@@ -60,7 +60,7 @@ class Judge(unittest.TestCase):
                     "JUDGE_API_KEY": "dummy",
                 },
             ),
-            patch("requests.post") as post,
+            patch("requests.Session.post") as post,
         ):
             send = j.api_backend(cfg)
             result = Mock(status_code=200)
@@ -76,6 +76,63 @@ class Judge(unittest.TestCase):
             self.assertEqual(j.request_once(send, [], cfg)["attempts"], 3)
             with self.assertRaises(j.AuthenticationFailure):
                 j.request_once(send, [], cfg)
+
+    def test_local_server(self):
+        # 同じ計算機の推論サーバーだけ http とキーなしで接続できる。
+        cfg = judge_settings()
+        reply = Mock(status_code=200)
+        reply.json.return_value = {
+            "choices": [{"message": {"content": j.encode(verdict("A"))}}]
+        }
+        for base, key in (
+            ("http://localhost:11434/v1", None),
+            ("http://127.0.0.1:8080/v1", "dummy"),
+            ("http://[::1]:8000/v1", None),
+        ):
+            env = {
+                "JUDGE_API_BASE": base,
+                "HTTP_PROXY": "http://proxy.invalid:3128",
+                "ALL_PROXY": "http://proxy.invalid:3128",
+                **({"JUDGE_API_KEY": key} if key else {}),
+            }
+            with (
+                patch.dict(os.environ, env, clear=True),
+                patch("requests.Session.send", return_value=reply) as send,
+            ):
+                text, _ = j.api_backend(cfg)([])
+                self.assertEqual(j.parse_response(text)["overall"], "A")
+                request = send.call_args.args[0]
+                self.assertEqual(request.url, base + "/chat/completions")
+                self.assertFalse(send.call_args.kwargs["proxies"])
+                self.assertFalse(send.call_args.kwargs["allow_redirects"])
+                self.assertEqual(
+                    request.headers.get("Authorization"),
+                    "Bearer " + key if key else None,
+                )
+        for base, key in (
+            ("http://example.com/v1", "dummy"),
+            ("http://192.168.0.10:8000/v1", "dummy"),
+            ("http://localhost.example.com/v1", "dummy"),
+            ("https://example.com/v1", None),
+            ("ftp://localhost/v1", None),
+        ):
+            env = {"JUDGE_API_BASE": base, **({"JUDGE_API_KEY": key} if key else {})}
+            with patch.dict(os.environ, env, clear=True):
+                with self.assertRaises(ValueError, msg=base):
+                    j.api_backend(cfg)
+
+    def test_local_server_without_ambient_credentials(self):
+        with (
+            patch.dict(
+                os.environ, {"JUDGE_API_BASE": "http://localhost:11434/v1"}, clear=True
+            ),
+            patch("requests.sessions.get_netrc_auth") as auth,
+            patch("requests.Session.send") as send,
+        ):
+            send.return_value.status_code = 401
+            with self.assertRaises(j.AuthenticationFailure):
+                j.api_backend(judge_settings())([])
+            auth.assert_not_called()
 
     def test_cache(self):
         with TemporaryDirectory() as d:

@@ -254,6 +254,15 @@ output_usd_per_million: null
 
 提供元に合わせて `api_token_field` を `max_completion_tokens`、`send_temperature` を `false` に変更できる。100万トークンあたりの入出力単価が不明なら費用は未算出（`null`）。見積もりは入力文字数からの概算と出力上限を使い、再試行などによる追加料金は含めない。
 
+**ローカルサーバー例**　Ollama、llama.cpp の `llama-server`、vLLM など、OpenAI互換の推論サーバーを別プロセスで起動し、上の `backend: api` の設定で接続する。量子化したモデルも使える。httpとキーなしで接続できるのは、同じ計算機（`localhost`、`127.0.0.1`、`::1`）のサーバーだけ。キーを設定しない場合は認証ヘッダーを送らない。`model_id` にはサーバーに登録した名前、`revision` にはサーバー側で確認できるモデルの版（Ollamaなら `ollama list` のIDなど）を記録する。コンテナ内から接続する場合は、サーバーを同じコンテナで起動するか、コンテナを `--network host` で起動する。
+
+```bash
+export JUDGE_API_BASE=http://localhost:11434/v1  # Ollamaの既定のポートの例
+unset JUDGE_API_KEY  # 認証不要の場合。外部APIのキーを引き継がない
+```
+
+ループバック宛ての通信では、環境変数のプロキシと `.netrc` の認証情報を使わない。認証が必要な場合はローカルサーバー専用のキーを設定する。外部APIに戻すときは接続先とキーを両方設定し直す。
+
 ### 本評価前の校正
 
 公開可能な独立の開発用回答ペアを分野・条件が偏らないように約100件選び、`$ROOT/dev_pairs.jsonl` に1行1件で用意する。下は形式確認用の架空例。`question_id` は一意にし、`pair` は設定の4組から選ぶ。人手ラベル `human` は `A`、`B`、`tie`、`both_bad`、`invalid_question` のいずれか。省略時は人手一致率を未測定とする。
