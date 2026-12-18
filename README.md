@@ -25,12 +25,83 @@ git status -sb
 git rev-parse HEAD
 ```
 
-### GPU用のDockerイメージ
+### 研究室のGPU用Docker Compose
 
-DockerとNVIDIA Container Toolkitが使えるLinuxホストを想定する。専用イメージはPython 3.12とPyTorch 2.8.0のCUDA 12.6版から構築する。ビルドには通信が必要。コンテナを新規に起動し、今回のコード、キャッシュ、出力だけをマウントする。学習用GPUが0と1の例。割り当てが1台のときは `--gpus '"device=0"'` にする。
+[Dockerfile](Dockerfile) からPython 3.12、PyTorch 2.8.0（CUDA 12.6）の専用イメージを作る。LinuxホストにDocker Compose v2以降とNVIDIA Container Toolkitが必要。以下のコマンドは `docker-compose.yml` と同じディレクトリで実行する。すでに `gpt2-standalone` を取得した人は、実行中の処理がないときに `git pull --ff-only` で更新すればよい。
+
+#### ホストでの共通準備
 
 ```bash
+cd "$HOME/clm-gpt2"
+docker compose version
 nvidia-smi
+mkdir -p runs cache
+export GPT2_UID="$(id -u)" GPT2_GID="$(id -g)"
+export STUDY_GIT_SHA="$(git rev-parse HEAD)"
+export STUDY_DIFF_SHA256="$(git diff HEAD -- . | sha256sum | cut -d' ' -f1)"
+docker compose --profile '*' config --quiet
+```
+
+- [docker-compose.yml](docker-compose.yml) ではユーザーIDごとにプロジェクト名を分ける。新しいSSHセッションで再接続・停止するときも共通準備を行う。`.env` は不要。
+- `docker-compose` というコマンドがなくても、`docker compose version` でバージョンが表示されれば使える。`compose` 自体を認識しない場合は、ホスト側で[Composeプラグインの導入状況](https://docs.docker.com/compose/install/linux/)を確認する。
+- 初回のビルドは通信が必要。ホストで設定済みの `HTTP_PROXY`、`HTTPS_PROXY`、`NO_PROXY` をビルド時・実行時に引き継ぐ。小文字の変数にも対応する。プロキシの認証情報をリポジトリに書かない。設定を画面に出さずに検査するには `config --quiet` を使う。
+- `gpt2_study/` を読み取り専用でマウントし、`runs/` と `cache/` はホストに保存する。`mkdir -p` はホストのユーザー権限で実行する。起動時に学習やJudgeの実行は始まらない。
+
+#### GPUを1台使う場合
+
+研究室で割り当てられたホスト側の番号を指定する。以下はGPU 0の例。
+
+```bash
+export GPT2_GPU=0
+docker compose up -d --build gpt2
+docker compose exec gpt2 bash
+```
+
+#### GPUを2台使う場合
+
+GPU 0と1を同じコンテナに割り当てる例。異なる番号を指定する。サービス名 `gpt2-2gpu` を付けて、そのサービスだけを起動する。1台用と切り替える場合は、稼働中のジョブがないことを確認してから下記の停止手順を行う。
+
+```bash
+export GPT2_GPU=0 GPT2_GPU_2=1
+docker compose --profile dual up -d --build gpt2-2gpu
+docker compose --profile dual exec gpt2-2gpu bash
+```
+
+[GPUの指定方法](https://docs.docker.com/compose/how-tos/gpu-support/)に従い、割り当てたデバイスだけをコンテナに公開する。2台で並行学習するには手順4の `run_pair` で、各条件を別のGPUに割り当てる。
+
+#### コンテナ内の確認
+
+作業場所は `/study`。手順2以降はこの中で実行する。表示されたGPU台数を確認し、以降はコンテナ内の論理番号（1台なら0、2台なら0と1）を使う。
+
+```bash
+pwd
+python -m pip check
+python -c 'import torch; print(torch.__version__, torch.version.cuda); print([(i, torch.cuda.get_device_name(i)) for i in range(torch.cuda.device_count())]); assert torch.cuda.is_available()'
+python -m gpt2_study.run plan
+```
+
+#### 再接続と停止
+
+`exit` でホストに戻った後もコンテナは残る。再接続は起動時と同じ `exec` の行だけを実行する。長時間の作業はホスト側で `tmux` などを利用する。全ジョブが終了したら、ホストで次を実行する。
+
+```bash
+docker compose --profile '*' ps
+docker compose --profile '*' down
+```
+
+#### GPUの割り当てなしで動作確認する場合
+
+GPU用のイメージと同じ定義で、GPUデバイスの予約を行わずに実行する。共通準備の `nvidia-smi` は省略できる。
+
+```bash
+docker compose --profile cpu run --rm --build cpu python -m gpt2_study.run plan
+docker compose --profile cpu run --rm cpu python -m unittest discover -s gpt2_study/tests -v
+```
+
+<details>
+<summary>Composeを使わずにdocker runで起動する場合</summary>
+
+```bash
 mkdir -p runs cache
 docker build -t gpt2-webnlg:local .
 docker run --rm -it --gpus '"device=0,1"' --shm-size=4g \
@@ -43,14 +114,9 @@ docker run --rm -it --gpus '"device=0,1"' --shm-size=4g \
   -w /study gpt2-webnlg:local bash
 ```
 
-研究室のプロキシがビルドに必要な場合はホストで `HTTP_PROXY`、`HTTPS_PROXY`、`NO_PROXY` を設定し、`docker build` に `--build-arg HTTP_PROXY --build-arg HTTPS_PROXY --build-arg NO_PROXY` を追加する。実行時の取得にも必要な場合は `docker run` に `-e HTTP_PROXY -e HTTPS_PROXY -e NO_PROXY` を追加する。接続情報はリポジトリに保存しない。
+GPU 1台なら `--gpus '"device=0"'` とする。プロキシが必要な場合は `docker build` に `--build-arg HTTP_PROXY --build-arg HTTPS_PROXY --build-arg NO_PROXY`、`docker run` に `-e HTTP_PROXY -e HTTPS_PROXY -e NO_PROXY` を追加する。
 
-コンテナ内でGPUの見え方を確認する。以後の番号はコンテナ内の論理番号を使う。長時間の作業はホストの `tmux` などから起動し、結果がホストに残ることも確認する。
-
-```bash
-python -m pip check
-python -c 'import torch; print(torch.__version__, torch.version.cuda); print([(i, torch.cuda.get_device_name(i)) for i in range(torch.cuda.device_count())]); assert torch.cuda.is_available()'
-```
+</details>
 
 ### Pythonの仮想環境で試す場合
 
@@ -297,4 +363,4 @@ study report --epoch "$EPOCH" --judge-config "$JUDGE"
 
 `history/` に各処理の解決済み設定、状態、環境が残る。`plan` は表示専用。モデル別の `run.json` と `environment.json` で学習設定・Git SHA・差分のハッシュ・パッケージ版を確認する。重み・回答・判定原文・ログは専用の `runs/` と `cache/` に保管し、Gitに含めない。
 
-**実装時の検証**　Windows、Python 3.12、PyTorch 2.8.0 CPU、Transformers 4.51.3、PEFT 0.15.2、BERTScore 0.3.13で確認した。合成データの全工程、保存と再開、実データの整形・符号化、キャッシュ済みRoBERTaを使った合成文の採点を検証した。研究室のDocker・CUDA・2 GPU並行実行、事前学習済みGPT-2の実重みを使う本学習と全件評価、実Judgeの品質・実費は未検証。APIは通信を模擬したテストのみ。
+**実装時の検証**　Windows、Python 3.12、PyTorch 2.8.0 CPU、Transformers 4.51.3、PEFT 0.15.2、BERTScore 0.3.13で確認した。合成データの全工程、保存と再開、実データの整形・符号化、キャッシュ済みRoBERTaを使った合成文の採点を検証した。Docker Compose 2.40.3の設定検査で、GPU 1台・2台・CPU用のサービス、プロキシの引き継ぎ、保存先、UID/GIDを確認した。コンテナの実ビルドと起動、研究室のCUDA・2 GPU並行実行、事前学習済みGPT-2の実重みを使う本学習と全件評価、実Judgeの品質・実費は未検証。APIは通信を模擬したテストのみ。

@@ -1,0 +1,64 @@
+# 研究室の共有ホストでは、実行前に GPT2_UID と GPT2_GID を設定する。
+name: clm-gpt2-${GPT2_UID:-1000}
+
+x-proxy: &proxy
+  HTTP_PROXY:  "${HTTP_PROXY:-${http_proxy:-}}"
+  HTTPS_PROXY: "${HTTPS_PROXY:-${https_proxy:-}}"
+  NO_PROXY:    "${NO_PROXY:-${no_proxy:-}}"
+
+x-study: &study
+  build:
+    context: .
+    dockerfile: Dockerfile
+    args: *proxy
+  user: "${GPT2_UID:-1000}:${GPT2_GID:-1000}"
+  working_dir: /study
+  init: true
+  command: ["sleep", "infinity"]
+  shm_size: "4gb"
+  environment:
+    <<: *proxy
+    HOME: /tmp
+    STUDY_GIT_SHA: "${STUDY_GIT_SHA:-}"
+    STUDY_DIFF_SHA256: "${STUDY_DIFF_SHA256:-}"
+  volumes:
+    - ./gpt2_study:/study/gpt2_study:ro
+    - type: bind
+      source: ./runs
+      target: /study/runs
+      bind:
+        create_host_path: false
+    - type: bind
+      source: ./cache
+      target: /study/cache
+      bind:
+        create_host_path: false
+
+services:
+  # 既定の起動では、割り当てた1台のみを公開する。
+  gpt2:
+    <<: *study
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              device_ids: ["${GPT2_GPU:-0}"]
+              capabilities: [gpu]
+
+  # 2条件を並列実行するときは、このサービスだけを指定して起動する。
+  gpt2-2gpu:
+    <<: *study
+    profiles: [dual]
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              device_ids: ["${GPT2_GPU:-0}", "${GPT2_GPU_2:-1}"]
+              capabilities: [gpu]
+
+  # CUDAデバイスを要求せずに単体テストや縮小実験を行う。
+  cpu:
+    <<: *study
+    profiles: [cpu]
