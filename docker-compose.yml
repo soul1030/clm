@@ -1,43 +1,51 @@
-# 研究室の共有ホストでは、実行前に GPT2_UID と GPT2_GID を設定する。
-name: clm-gpt2-${GPT2_UID:-1000}
+# PACLIC再現環境（mainの paclic/docker-compose.yml）と同じ形にそろえる。
+# 実行前に CLM_UID と CLM_GID をホストのユーザーに合わせ、.env を用意する。
+name: gp23a118-gpt2
 
 x-proxy: &proxy
-  HTTP_PROXY:  "${HTTP_PROXY:-${http_proxy:-}}"
-  HTTPS_PROXY: "${HTTPS_PROXY:-${https_proxy:-}}"
-  NO_PROXY:    "${NO_PROXY:-${no_proxy:-}}"
+  HTTP_PROXY: ${http_proxy:-${HTTP_PROXY:-}}
+  HTTPS_PROXY: ${https_proxy:-${HTTPS_PROXY:-}}
+  NO_PROXY: ${no_proxy:-${NO_PROXY:-}}
 
 x-study: &study
   build:
     context: .
     dockerfile: Dockerfile
-    args: *proxy
-  user: "${GPT2_UID:-1000}:${GPT2_GID:-1000}"
-  working_dir: /study
-  init: true
-  command: ["sleep", "infinity"]
-  shm_size: "4gb"
+    args:
+      <<: *proxy
+      CLM_UID: ${CLM_UID:-1000}
+      CLM_GID: ${CLM_GID:-1000}
+  user: "${CLM_UID:-1000}:${CLM_GID:-1000}"
+  env_file:
+    - .env
   environment:
     <<: *proxy
-    HOME: /tmp
     STUDY_GIT_SHA: "${STUDY_GIT_SHA:-}"
     STUDY_DIFF_SHA256: "${STUDY_DIFF_SHA256:-}"
   volumes:
-    - ./gpt2_study:/study/gpt2_study:ro
+    - ./gpt2_study:/glm/gpt2_study:ro
     - type: bind
       source: ./runs
-      target: /study/runs
+      target: /glm/runs
       bind:
         create_host_path: false
     - type: bind
       source: ./cache
-      target: /study/cache
+      target: /glm/cache
       bind:
         create_host_path: false
+  working_dir: /glm
+  init: true
+  command: ["tail", "-f", "/dev/null"]
+  shm_size: "4gb"
+  networks:
+    - custom_network_name
 
 services:
   # 既定の起動では、割り当てた1台のみを公開する。
   gpt2:
     <<: *study
+    container_name: gp23a118-gpt2
     deploy:
       resources:
         reservations:
@@ -49,6 +57,7 @@ services:
   # 2条件を並列実行するときは、このサービスだけを指定して起動する。
   gpt2-2gpu:
     <<: *study
+    container_name: gp23a118-gpt2-2gpu
     profiles: [dual]
     deploy:
       resources:
@@ -62,3 +71,7 @@ services:
   cpu:
     <<: *study
     profiles: [cpu]
+
+networks:
+  custom_network_name:
+    name: gp23a118-gpt2
