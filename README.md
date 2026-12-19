@@ -10,7 +10,7 @@
 | E3 | `lora_multi` | LoRA | 全参照文を連結 |
 | E4 | `lora_rdf_multi` | LoRA | RDFと全参照文 |
 
-コマンドはBashで、取得したディレクトリ直下またはコンテナの `/study` から実行する。初回の動作確認は手順2まで。本学習とJudgeの実評価には個別の実行指示が必要。
+コマンドはBashで、取得したディレクトリ直下またはコンテナの `/glm` から実行する。初回の動作確認は手順2まで。本学習とJudgeの実評価には個別の実行指示が必要。
 
 ## 1. セットアップ
 
@@ -27,7 +27,7 @@ git rev-parse HEAD
 
 ### 研究室のGPU用Docker Compose
 
-[Dockerfile](Dockerfile) からPython 3.12、PyTorch 2.8.0（CUDA 12.6）の専用イメージを作る。LinuxホストにDocker Compose v2以降とNVIDIA Container Toolkitが必要。以下のコマンドは `docker-compose.yml` と同じディレクトリで実行する。すでに `gpt2-standalone` を取得した人は、実行中の処理がないときに `git pull --ff-only` で更新すればよい。
+[Dockerfile](Dockerfile) と [docker-compose.yml](docker-compose.yml) は、PACLIC再現環境（mainの `paclic/dockerfile` と `paclic/docker-compose.yml`）と同じ形にしている。ベースイメージ（CUDA 12.1、Ubuntu 22.04、Python 3.10）からPyTorch 2.8.0（CUDA 12.6）を入れるまでの行は同じで、その上にこの実験の依存パッケージを入れる。同じホストでmainのイメージをビルド済みなら、共通部分のビルド結果を再利用する。LinuxホストにDocker Compose v2以降とNVIDIA Container Toolkitが必要。以下のコマンドは `docker-compose.yml` と同じディレクトリで実行する。すでに `gpt2-standalone` を取得した人は、実行中の処理がないときに `git pull --ff-only` で更新すればよい。
 
 #### ホストでの共通準備
 
@@ -36,16 +36,17 @@ cd "$HOME/clm-gpt2"
 docker compose version
 nvidia-smi
 mkdir -p runs cache
-export GPT2_UID="$(id -u)" GPT2_GID="$(id -g)"
+test -f .env || touch .env
+export CLM_UID="$(id -u)" CLM_GID="$(id -g)"
 export STUDY_GIT_SHA="$(git rev-parse HEAD)"
 export STUDY_DIFF_SHA256="$(git diff HEAD -- . | sha256sum | cut -d' ' -f1)"
 docker compose --profile '*' config --quiet
 ```
 
-- [docker-compose.yml](docker-compose.yml) ではユーザーIDごとにプロジェクト名を分ける。新しいSSHセッションで再接続・停止するときも共通準備を行う。`.env` は不要。
+- mainと同じく、ユーザー `gp23a118` を `CLM_UID`・`CLM_GID` で作り、`.env` を読み込む。`.env` の既存設定は残す。コンテナ名とネットワーク名は `gp23a118-gpt2`（2台用のコンテナは `gp23a118-gpt2-2gpu`）なので、mainの `gp23a118` と同時に起動できる。新しいSSHセッションで再接続・停止するときも共通準備を行う。
 - `docker-compose` というコマンドがなくても、`docker compose version` でバージョンが表示されれば使える。`compose` 自体を認識しない場合は、ホスト側で[Composeプラグインの導入状況](https://docs.docker.com/compose/install/linux/)を確認する。
 - 初回のビルドは通信が必要。ホストで設定済みの `HTTP_PROXY`、`HTTPS_PROXY`、`NO_PROXY` をビルド時・実行時に引き継ぐ。小文字の変数にも対応する。プロキシの認証情報をリポジトリに書かない。設定を画面に出さずに検査するには `config --quiet` を使う。
-- `gpt2_study/` を読み取り専用でマウントし、`runs/` と `cache/` はホストに保存する。`mkdir -p` はホストのユーザー権限で実行する。起動時に学習やJudgeの実行は始まらない。
+- `gpt2_study/` をコンテナの `/glm/gpt2_study` に読み取り専用でマウントし、`runs/` と `cache/` はホストに保存する。コードはイメージに入れないので、コードを更新してもイメージの再ビルドは不要。`mkdir -p` はホストのユーザー権限で実行する。起動時に学習やJudgeの実行は始まらない。
 
 #### GPUを1台使う場合
 
@@ -71,7 +72,7 @@ docker compose --profile dual exec gpt2-2gpu bash
 
 #### コンテナ内の確認
 
-作業場所は `/study`。手順2以降はこの中で実行する。表示されたGPU台数を確認し、以降はコンテナ内の論理番号（1台なら0、2台なら0と1）を使う。
+作業場所は `/glm`。手順2以降はこの中で実行する。表示されたGPU台数を確認し、以降はコンテナ内の論理番号（1台なら0、2台なら0と1）を使う。
 
 ```bash
 pwd
@@ -103,15 +104,15 @@ docker compose --profile cpu run --rm cpu python -m unittest discover -s gpt2_st
 
 ```bash
 mkdir -p runs cache
-docker build -t gpt2-webnlg:local .
-docker run --rm -it --gpus '"device=0,1"' --shm-size=4g \
-  --user "$(id -u):$(id -g)" -e HOME=/tmp \
+docker build --build-arg CLM_UID="$(id -u)" --build-arg CLM_GID="$(id -g)" -t gp23a118-gpt2:local .
+docker run --rm -it --init --gpus '"device=0,1"' --shm-size=4g \
+  --user "$(id -u):$(id -g)" \
   -e STUDY_GIT_SHA="$(git rev-parse HEAD)" \
   -e STUDY_DIFF_SHA256="$(git diff HEAD -- . | sha256sum | cut -d' ' -f1)" \
-  -v "$PWD/gpt2_study:/study/gpt2_study:ro" \
-  -v "$PWD/runs:/study/runs" \
-  -v "$PWD/cache:/study/cache" \
-  -w /study gpt2-webnlg:local bash
+  -v "$PWD/gpt2_study:/glm/gpt2_study:ro" \
+  -v "$PWD/runs:/glm/runs" \
+  -v "$PWD/cache:/glm/cache" \
+  -w /glm gp23a118-gpt2:local bash
 ```
 
 GPU 1台なら `--gpus '"device=0"'` とする。プロキシが必要な場合は `docker build` に `--build-arg HTTP_PROXY --build-arg HTTPS_PROXY --build-arg NO_PROXY`、`docker run` に `-e HTTP_PROXY -e HTTPS_PROXY -e NO_PROXY` を追加する。
@@ -364,3 +365,5 @@ study report --epoch "$EPOCH" --judge-config "$JUDGE"
 `history/` に各処理の解決済み設定、状態、環境が残る。`plan` は表示専用。モデル別の `run.json` と `environment.json` で学習設定・Git SHA・差分のハッシュ・パッケージ版を確認する。重み・回答・判定原文・ログは専用の `runs/` と `cache/` に保管し、Gitに含めない。
 
 **実装時の検証**　Windows、Python 3.12、PyTorch 2.8.0 CPU、Transformers 4.51.3、PEFT 0.15.2、BERTScore 0.3.13で確認した。合成データの全工程、保存と再開、実データの整形・符号化、キャッシュ済みRoBERTaを使った合成文の採点を検証した。Docker Compose 2.40.3の設定検査で、GPU 1台・2台・CPU用のサービス、プロキシの引き継ぎ、保存先、UID/GIDを確認した。コンテナの実ビルドと起動、研究室のCUDA・2 GPU並行実行、事前学習済みGPT-2の実重みを使う本学習と全件評価、実Judgeの品質・実費は未検証。APIは通信を模擬したテストのみ。
+
+**Docker構成をmainにそろえた際の検証**　コンテナ内のPythonが3.10になるため、Linux、Python 3.10.20、PyTorch 2.8.0 CPUで単体テスト、縮小実験、Judgeの見積もりを確認した。Dockerfileのベースイメージ〜PyTorchの行がmainの `paclic/dockerfile` と一致すること、Docker Compose 2.40.3の `config` で3サービスの設定が展開できることも確認した。イメージの実ビルドと起動は未検証。
