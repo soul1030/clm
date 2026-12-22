@@ -5,7 +5,7 @@
 | 更新方法 | 言い換え文だけ | トリプルと同じ言い換え文 |
 | --- | --- | --- |
 | GPT-2 全体を更新 | `cpt_multi` | `cpt_rdf_multi` |
-| Attention に追加した LoRA を更新 | `lora_multi` | `lora_rdf_multi` |
+| Attention の LoRA を更新（新規タグの学習は下記） | `lora_multi` | `lora_rdf_multi` |
 
 比較の基準は追加学習前の `base`。各ファイルは単独で動く。番号は読む順番で、別の工程を自動実行することはない。各工程の先頭にある引数と、末尾の保存先を見れば、何を読んで何を作るかが分かる。
 
@@ -56,14 +56,32 @@ python gpt2_study/06_dev.py "$ROOT" cpt_rdf_multi
 初回はモデルとデータを取得する。元の設定と同じく WebNLG の airport、city、building、monument を採用する。一般コーパスは混ぜない。
 
 ```bash
-ROOT=runs/gpt2_study/steps01
+ROOT=runs/gpt2_study/rdf_single_01
 E="$ROOT/steps/seed_42/epoch_5"
-python gpt2_study/01_base.py "$ROOT"
+python gpt2_study/01_base.py "$ROOT" --rdf-tags single
 python gpt2_study/02_webnlg.py "$ROOT"
 head -n 1 "$ROOT/data/train.jsonl" | python -m json.tool
 ```
 
-1行の `text.multi` と `text.rdf_multi` は同じ事実を使う。`ids` の末尾には両形式とも EOS を1個付ける。RDF の終了タグを変える実験は 02 の `rdf_multi` の行から始める。元データでの目安は train 2,572件、dev 318件。1周の予測数は Multi 177,291、RDF Multi 302,608。
+### RDF タグの分割を選ぶ
+
+01 の既定値 `single` は4タグを特殊トークンとして登録する。GPT-2 Small の語彙は50,257から50,261になる。各タグの初期ベクトルは、元の分割でそのタグを構成していた埋め込みの平均。Base と4条件で同じ初期値を使う。
+
+| 02 での表記 | 従来の `split` | `single` の ID |
+| --- | ---: | ---: |
+| `<triples>` | 4個 | 50257 |
+| `</triples>` | 4個 | 50258 |
+| `<text>` | 3個 | 50259 |
+| `</text>` | 3個 | 50260 |
+| `<\|endoftext\|>` | 1個 | 50256 |
+
+タグの直前の空白もタグに含めるため、02 の復号例では `</triples><text>` のように詰まって見える。JSONL の `text.rdf_multi` には元の空白を残す。両形式とも `ids` の末尾に EOS を1個付ける。`</text>` は EOS と別の ID で、生成の停止条件は従来通り EOS または長さ上限。
+
+従来の分割を再現するには、別の新しい `ROOT` を用意して 01 に `--rdf-tags split` を指定する。**語彙を切り替えたら 02 で ID 列を作り直し、03 で再学習する。** 古い実験の `base/`、`data/`、`models/` はそのまま残す。
+
+同じ WebNLG の train 2,572件、dev 318件で、RDF Multi は1件あたり10トークン短くなる。train 1周の予測位置は `split` で302,608、`single` で276,888。Multi はどちらも177,291。分割間で性能を比べるときは 06 の共通の Multi 文で測る NLL や同じ QA を使う。
+
+### 1条件ずつ学習する
 
 学習は次のうち試す条件の行だけを実行する。毎回同じ Base から始める。
 
@@ -76,6 +94,8 @@ python gpt2_study/03_train.py "$ROOT" lora_rdf_multi
 
 標準は seed 42、5 epoch。実効バッチ16件を2件ずつに分け、予測するトークン数で損失を割ってから勾配を加算する。CPT は学習率 2e-5、LoRA は 1e-4、ランク8。設定は 03 のモデル作成と更新ループに直接書いてある。
 
+- CPT は全層を更新する。`single` の LoRA は Multi と RDF Multi で更新対象を揃え、Attention の LoRA に加えて入力埋め込みと出力層が共有するタグ4行（4 × 768 = 3,072パラメータ）を学習する。既存語彙の行は固定する。タグ4行もアダプタに保存される。
+- タグを固定した対照実験は、新しい `ROOT` で 03 の LoRA 両条件に `--freeze-lora-tags` を付ける。`split` では常に Attention の LoRA だけを更新する。
 - `models/cpt_multi/seed_42/epochs.jsonl` に各 epoch の train と dev の損失を保存する。どちらも学習と同じ形式。条件間で共通の Multi 文を使った比較には 06 を使う。
 - `models/cpt_multi/seed_42/checkpoints/epoch_5/` にモデルが入る。LoRA の場合はアダプタなので `base/model/` も残す。
 - 01 と 03 は新規の保存先を使う。途中再開や自動スキップはない。別の条件設定で最初からやり直すときは新しい `ROOT` を使う。
@@ -114,7 +134,9 @@ python gpt2_study/11_plot.py "$E/comparisons/qa_prompt/base--cpt_rdf_multi.json"
 | --- | --- |
 | `qa_prompt` | 回答前の `Answer:` の末尾 |
 | `gold_prefix` | 参照正答の先頭半分を文字単位で付けた末尾 |
-| `rdf_probe` | WebNLG dev のトリプルに続く `<text>` の末尾。04 は不要 |
+| `rdf_probe` | WebNLG dev のトリプルに続く `<text>` の最終 ID。`single` ではタグ全体、`split` では `>`。04 は不要 |
+
+`rdf_probe` の Attention は観測位置自身を除く。タグ領域は `single` で2個、`split` で10個の ID になるため、09・10 の層別比較では同じ分割のモデル同士を使う。
 
 09 の `inputs.json` で文と位置、`hidden.npz` で各ブロック出力、`0.npy` で先頭設問の Attention を確認できる。10 のコサイン類似度は同一設問に対するベクトルの向き、線形 CKA は設問同士の内積のパターンを比較する。11 は比較 JSON の横に `_layers.png` と `_heads.png` を保存する。
 

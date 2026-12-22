@@ -16,6 +16,8 @@ parser.add_argument("root", type=Path)
 parser.add_argument("experiment", choices=["cpt_multi", "cpt_rdf_multi", "lora_multi", "lora_rdf_multi"])
 parser.add_argument("--epochs", type=int, default=5)
 parser.add_argument("--seed", type=int, default=42)
+parser.add_argument("--freeze-lora-tags", action="store_true",
+                    help="LoRA で追加タグの埋め込みを固定し、Attention の LoRA だけを更新")
 args = parser.parse_args()
 
 torch.manual_seed(args.seed)
@@ -24,12 +26,16 @@ bf16 = device == "cuda" and torch.cuda.is_bf16_supported()
 method, fmt = args.experiment.split("_", 1)
 out = args.root / "models" / args.experiment / f"seed_{args.seed}"
 
-# CPT は全パラメータを更新。LoRA は Attention 内の QKV と出力射影だけに追加。
+# CPT は全パラメータを更新。LoRA は Attention 内の QKV と出力射影に追加。
 model = GPT2LMHeadModel.from_pretrained(args.root / "base/model", attn_implementation="eager").to(device)
 eos = model.config.eos_token_id
 if method == "lora":
+    # single では両形式とも同じ4行を更新可能にする。元の語彙は固定。
+    tag_ids = None if args.freeze_lora_tags else getattr(model.config, "rdf_tag_ids", None)
+    print("LoRA と一緒に学習するタグ ID", tag_ids or [])
     adapter = LoraConfig(task_type="CAUSAL_LM", r=8, lora_alpha=16, lora_dropout=0.05,
-                         target_modules=["c_attn", "attn.c_proj"], fan_in_fan_out=True)
+                         target_modules=["c_attn", "attn.c_proj"], fan_in_fan_out=True,
+                         trainable_token_indices=tag_ids)
     model = get_peft_model(model, adapter)
 else:
     model.requires_grad_(True)

@@ -44,7 +44,7 @@ def encode(row):
             text += " " + row["reference"][:max(1, len(row["reference"]) // 2)]
     enc = tok(text, add_special_tokens=False, return_offsets_mapping=True)
     ids = enc["input_ids"]
-    # RDF では最後の > が自身に向けた Attention を除いて比較する。
+    # RDF は <text> の最終 ID（single ではタグ全体）から自分自身への Attention を除く。
     keys = list(range(len(ids) - 1 if rdf else len(ids)))
     tags, facts, question = [], [], []
     if rdf:
