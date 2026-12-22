@@ -20,8 +20,6 @@ x-study: &study
     - .env
   environment:
     <<: *proxy
-    STUDY_GIT_SHA: "${STUDY_GIT_SHA:-}"
-    STUDY_DIFF_SHA256: "${STUDY_DIFF_SHA256:-}"
   volumes:
     - ./gpt2_study:/glm/gpt2_study:ro
     - type: bind
