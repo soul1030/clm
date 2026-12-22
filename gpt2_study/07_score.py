@@ -1,5 +1,4 @@
 """保存済みの test.jsonl を採点する。再生成せずに長さペナルティを変えられる。"""
-import argparse
 import csv
 import json
 import math
@@ -9,11 +8,8 @@ from statistics import mean
 import bert_score
 from bert_score import BERTScorer
 
-parser = argparse.ArgumentParser(description=__doc__)
-parser.add_argument("folder", type=Path, help="1条件の test.jsonl があるフォルダ")
-parser.add_argument("--tau", type=int, default=3)
-parser.add_argument("--gamma", type=float, default=0.05)
-args = parser.parse_args()
+from config_common import BERT_BATCH_SIZE, BERT_LAYER, BERT_MODEL
+from config_experiment import GAMMA, RESULT_DIR, TAU
 
 
 def repetition(tokens):
@@ -21,16 +17,16 @@ def repetition(tokens):
     return 1 - len(set(pairs)) / len(pairs) if pairs else 0.0
 
 
-answers = [json.loads(line) for line in (args.folder / "test.jsonl").read_text().splitlines()]
+answers = [json.loads(line) for line in (RESULT_DIR / "test.jsonl").read_text().splitlines()]
 # 空回答の BERTScore は補正前後とも 0。空回答率にも残す。
 nonempty = [r for r in answers if r["text"].strip()]
-baseline = Path(bert_score.__file__).parent / "rescale_baseline/en/roberta-large.tsv"
+baseline = Path(bert_score.__file__).parent / "rescale_baseline/en" / f"{BERT_MODEL}.tsv"
 with baseline.open() as f:
-    b = next(float(r["F"]) for r in csv.DictReader(f) if int(r["LAYER"]) == 17)
+    b = next(float(r["F"]) for r in csv.DictReader(f) if int(r["LAYER"]) == BERT_LAYER)
 if nonempty:
-    scorer = BERTScorer(model_type="roberta-large", num_layers=17, lang="en")
+    scorer = BERTScorer(model_type=BERT_MODEL, num_layers=BERT_LAYER, lang="en")
     _, _, f1 = scorer.score([r["text"] for r in nonempty],
-                            [r["reference"] for r in nonempty], batch_size=8)
+                            [r["reference"] for r in nonempty], batch_size=BERT_BATCH_SIZE)
     for row, value in zip(nonempty, f1.tolist()):
         row["f1"] = value
 
@@ -51,9 +47,9 @@ for r in answers:
     score[f"{mode}_eos_rate"] = int(r["finish"] == "eos")
     score[f"{mode}_limit_rate"] = int(r["finish"] == "limit")
     if mode == "direct":
-        score["direct_qa"] = f1 * math.exp(-args.gamma * max(0, len(ids) - args.tau))
+        score["direct_qa"] = f1 * math.exp(-GAMMA * max(0, len(ids) - TAU))
 
-with (args.folder / "scores.jsonl").open("w") as f:
+with (RESULT_DIR / "scores.jsonl").open("w") as f:
     for row in scores.values():
         print(json.dumps(row), file=f)
 print("設問数", len(scores), "Direct QA", mean(r["direct_qa"] for r in scores.values()))

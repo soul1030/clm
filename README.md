@@ -7,30 +7,54 @@
 | GPT-2 全体を更新 | `cpt_multi` | `cpt_rdf_multi` |
 | Attention の LoRA を更新（新規タグの学習は下記） | `lora_multi` | `lora_rdf_multi` |
 
-比較の基準は追加学習前の `base`。各ファイルは単独で動く。番号は読む順番で、別の工程を自動実行することはない。各工程の先頭にある引数と、末尾の保存先を見れば、何を読んで何を作るかが分かる。
+比較の基準は追加学習前の `base`。各工程は個別に実行する。例えば `python gpt2_study/03_train.py` は指定した1条件だけを学習し、評価は実行しない。
+
+## 設定を変える場所
+
+| ファイル | いつ編集するか | 主な変数 |
+| --- | --- | --- |
+| [config_experiment.py](gpt2_study/config_experiment.py) | 実験や評価の条件を変えるとき | `RUN_NAME`、`CONDITION`、`RDF_TAGS`、`SEED`、`TRAIN_EPOCHS`、`EVAL_EPOCH`、`SPLIT` |
+| [config_common.py](gpt2_study/config_common.py) | 実験全体の前提を変えるとき | `BASE_MODEL`、`RUNS_DIR`、`CACHE_DIR`、対象カテゴリと科目、評価モデル、PPL の窓幅 |
+
+普段は **ホスト側で `gpt2_study/config_experiment.py` を編集して保存し、コンテナの `/glm` で実行する**。各ファイルが起動時に設定を読み込む。Docker の再ビルドは不要。以前のコマンド引数は使わない。初回の環境構築は末尾を参照。
+
+```python
+RUN_NAME = "rdf_single_01"   # 1組の実験の保存先
+CONDITION = "cpt_rdf_multi"  # 今回学習する、または評価する1条件
+SEED = 42
+RDF_TAGS = "single"
+FREEZE_LORA_TAGS = False
+TRAIN_EPOCHS = 5
+EVAL_EPOCH = TRAIN_EPOCHS
+SPLIT = "dev"
+```
+
+- `RUN_NAME` が同じなら、4条件で同じ Base とデータを使う。`CONDITION` を変えると、読み書きする重みと結果のフォルダが切り替わる。
+- `ROOT` は `runs/gpt2_study/<RUN_NAME>/`、`EPOCH_DIR` はその中の `steps/seed_<SEED>/epoch_<EVAL_EPOCH>/`、`RESULT_DIR` はさらにその下の `<CONDITION>/`。この3つは自動で決まる。
+- 学習済みの結果を見るときは、既存の `RUN_NAME`、`SEED`、`EVAL_EPOCH` に合わせて **04 以降** を使う。旧版で作った `base/`、`data/`、`models/` も読める。
+- 入力の例示や生成パラメータだけを変えて同じ保存先で再実行すると、プロンプトや生成結果が置き換わる。残したい出力は先に別の場所に保管する。
 
 ## 手元の epoch 5 で、まず8問だけ見る
 
-以下は既存コンテナの `/glm` かリポジトリ直下で実行する。初回の環境構築は末尾を参照。学習済みの実験フォルダを `ROOT` に指定する。
+例として `runs/gpt2_study/exp01/` がある場合、実験設定で次の値に合わせる。
 
-```bash
-ROOT=runs/gpt2_study/exp01
-E="$ROOT/steps/seed_42/epoch_5"
-python gpt2_study/04_prompts.py "$ROOT" dev
-head -n 1 "$ROOT/steps/dev_prompts.jsonl" | python -m json.tool
+```python
+RUN_NAME = "exp01"
+CONDITION = "cpt_rdf_multi"
+SEED = 42
+EVAL_EPOCH = 5
+SPLIT = "dev"
 ```
 
-`direct` に4組の例と質問、`raw` に質問だけが入る。まず最後の `Answer:` と例同士の区切りを見る。次に1条件だけ生成する。
-
 ```bash
-python gpt2_study/05_generate.py "$ROOT" cpt_rdf_multi dev
-head -n 1 "$E/cpt_rdf_multi/dev.jsonl" | python -m json.tool
-python gpt2_study/06_dev.py "$ROOT" cpt_rdf_multi
+python gpt2_study/04_prompts.py
+head -n 1 runs/gpt2_study/exp01/steps/dev_prompts.jsonl | python -m json.tool
+python gpt2_study/05_generate.py
+head -n 1 runs/gpt2_study/exp01/steps/seed_42/epoch_5/cpt_rdf_multi/dev.jsonl | python -m json.tool
+python gpt2_study/06_dev.py
 ```
 
-`text` が生成した文字列、`token_ids` が生成した ID 列、`finish` が終了理由。EOS で止まると `eos`、上限に達すると `limit` になる。`cpt_multi` でも同じ設問を実行すると、回答に次の `Question:` が続くかを比較できる。
-
-以前の `base/`、`data/`、`models/` をそのまま読める。**既存の実験では 04 以降を使う。** 新しい生成・解析結果はすべて `$ROOT/steps/` に置く。以前の集計や判定のキャッシュは読まない。同じ出力先でやり直すと結果が置き換わるため、残したい結果は別の場所に保管する。
+04 の `direct` に例示と質問、`raw` に質問だけが入る。05 の `text` は生成した文字列、`token_ids` は生成した ID 列。`finish` は EOS で止まると `eos`、上限に達すると `limit` になる。`CONDITION = "cpt_multi"` に変えて 05 と 06 を実行すると、同じ設問で次の `Question:` が続くかを比較できる。
 
 ## 何を変えたいかで選ぶ
 
@@ -53,14 +77,12 @@ python gpt2_study/06_dev.py "$ROOT" cpt_rdf_multi
 
 ## 新しく学習する場合
 
-初回はモデルとデータを取得する。元の設定と同じく WebNLG の airport、city、building、monument を採用する。一般コーパスは混ぜない。
+新しい `RUN_NAME` を設定して 01 と 02 を1回ずつ実行する。例では `RUN_NAME = "rdf_single_01"`、`RDF_TAGS = "single"` を使う。WebNLG の airport、city、building、monument を採用し、一般コーパスは混ぜない。
 
 ```bash
-ROOT=runs/gpt2_study/rdf_single_01
-E="$ROOT/steps/seed_42/epoch_5"
-python gpt2_study/01_base.py "$ROOT" --rdf-tags single
-python gpt2_study/02_webnlg.py "$ROOT"
-head -n 1 "$ROOT/data/train.jsonl" | python -m json.tool
+python gpt2_study/01_base.py
+python gpt2_study/02_webnlg.py
+head -n 1 runs/gpt2_study/rdf_single_01/data/train.jsonl | python -m json.tool
 ```
 
 ### RDF タグの分割を選ぶ
@@ -77,57 +99,55 @@ head -n 1 "$ROOT/data/train.jsonl" | python -m json.tool
 
 タグの直前の空白もタグに含めるため、02 の復号例では `</triples><text>` のように詰まって見える。JSONL の `text.rdf_multi` には元の空白を残す。両形式とも `ids` の末尾に EOS を1個付ける。`</text>` は EOS と別の ID で、生成の停止条件は従来通り EOS または長さ上限。
 
-従来の分割を再現するには、別の新しい `ROOT` を用意して 01 に `--rdf-tags split` を指定する。**語彙を切り替えたら 02 で ID 列を作り直し、03 で再学習する。** 古い実験の `base/`、`data/`、`models/` はそのまま残す。
+従来の分割を再現するには、新しい `RUN_NAME` と `RDF_TAGS = "split"` を設定して 01 を実行する。**語彙を切り替えたら 02 で ID 列を作り直し、03 で再学習する。** 古い実験の `base/`、`data/`、`models/` はそのまま残す。
 
 同じ WebNLG の train 2,572件、dev 318件で、RDF Multi は1件あたり10トークン短くなる。train 1周の予測位置は `split` で302,608、`single` で276,888。Multi はどちらも177,291。分割間で性能を比べるときは 06 の共通の Multi 文で測る NLL や同じ QA を使う。
 
 ### 1条件ずつ学習する
 
-学習は次のうち試す条件の行だけを実行する。毎回同じ Base から始める。
+実験設定で `CONDITION = "cpt_rdf_multi"` として実行する。次に `CONDITION = "lora_rdf_multi"` に変更して同じコマンドを実行すれば、同じ Base から LoRA の学習を始められる。`cpt_multi` と `lora_multi` も同じ手順。`base` は学習不要。
 
 ```bash
-python gpt2_study/03_train.py "$ROOT" cpt_multi
-python gpt2_study/03_train.py "$ROOT" cpt_rdf_multi
-python gpt2_study/03_train.py "$ROOT" lora_multi
-python gpt2_study/03_train.py "$ROOT" lora_rdf_multi
+python gpt2_study/03_train.py
 ```
 
-標準は seed 42、5 epoch。実効バッチ16件を2件ずつに分け、予測するトークン数で損失を割ってから勾配を加算する。CPT は学習率 2e-5、LoRA は 1e-4、ランク8。設定は 03 のモデル作成と更新ループに直接書いてある。
+標準は seed 42、5 epoch。実効バッチ16件を2件ずつに分け、予測するトークン数で損失を割ってから勾配を加算する。学習率は `CPT_LR = 2e-5`、`LORA_LR = 1e-4`。ランクは `LORA_RANK = 8`。
 
 - CPT は全層を更新する。`single` の LoRA は Multi と RDF Multi で更新対象を揃え、Attention の LoRA に加えて入力埋め込みと出力層が共有するタグ4行（4 × 768 = 3,072パラメータ）を学習する。既存語彙の行は固定する。タグ4行もアダプタに保存される。
-- タグを固定した対照実験は、新しい `ROOT` で 03 の LoRA 両条件に `--freeze-lora-tags` を付ける。`split` では常に Attention の LoRA だけを更新する。
-- `models/cpt_multi/seed_42/epochs.jsonl` に各 epoch の train と dev の損失を保存する。どちらも学習と同じ形式。条件間で共通の Multi 文を使った比較には 06 を使う。
-- `models/cpt_multi/seed_42/checkpoints/epoch_5/` にモデルが入る。LoRA の場合はアダプタなので `base/model/` も残す。
-- 01 と 03 は新規の保存先を使う。途中再開や自動スキップはない。別の条件設定で最初からやり直すときは新しい `ROOT` を使う。
-- 03 の `--epochs 20` は学習率のスケジュール全体を20周にする。途中の重みを調べる場合は 05、06、08、09 の `--epoch 3` などで選ぶ。seed は各コマンドの `--seed`、結果フォルダは `$ROOT/steps/seed_42/epoch_3` などに合わせる。
+- 追加タグを固定する対照実験では `FREEZE_LORA_TAGS = True` にする。`split` では常に Attention の LoRA だけを更新する。
+- `ROOT` の下の `models/<CONDITION>/seed_<SEED>/epochs.jsonl` に学習・開発損失、`checkpoints/epoch_5/` などに各 epoch の重みを保存する。LoRA では `base/model/` も残す。
+- 01 と 03 は既存の保存先に上書きしない。学習条件を変えて同じモデル名・seed でやり直すときは新しい `RUN_NAME` を使う。
+- `TRAIN_EPOCHS = 20` は学習率のスケジュール全体を20周にする。既存の5周目を評価したいときは `EVAL_EPOCH = 5` にする。03 の再実行は不要。
 
 ## 本評価と比較
 
-開発用の出力から比較する epoch を決めた後に実行する。例は epoch 5。04 は共通の設問作成、05 以降はモデルごとに必要な処理を選ぶ。
+実験設定で `SPLIT = "test"` とし、`EVAL_EPOCH` を評価する重みに合わせる。04 は共通で1回、05・07・08 は `CONDITION` を切り替えて評価したいモデルごとに実行する。14 は同じ seed・epoch で保存済みの各条件を集計する。
 
 ```bash
-python gpt2_study/04_prompts.py "$ROOT" test
-python gpt2_study/05_generate.py "$ROOT" cpt_rdf_multi test
-python gpt2_study/07_score.py "$E/cpt_rdf_multi"
-python gpt2_study/08_ppl.py "$ROOT" cpt_rdf_multi
-python gpt2_study/14_report.py "$E"
+python gpt2_study/04_prompts.py
+python gpt2_study/05_generate.py
+python gpt2_study/07_score.py
+python gpt2_study/08_ppl.py
+python gpt2_study/14_report.py
 ```
 
 - 04 は既存の `data/questions.jsonl` があればそれを読む。新規の場合は MMLU を取得する。in は地理と一般事実の298問、out は形式論理と天文の278問。選択肢はモデルに提示しないため、問題文だけでは解けない設問もある。
-- 05 の Direct は上限15トークン、温度0.2。Raw は上限30、温度0.8。4-shot の文面は 04、生成方法は 05 で変える。入力を変えたら比較する全モデルで同じ入力を使う。
-- 07 の Direct QA は BERTScore F1 に `exp(-0.05 × max(0, 生成長 − 3))` を掛ける。係数は `--gamma` と `--tau` で変えられる。空回答率、反復率、EOS 率も見る。
+- 05 の Direct は上限15トークン、温度0.2。Raw は上限30、温度0.8。例示は `SHOTS = DEFAULT_SHOTS` で4例、`SHOTS = []` で例示なしにできる。長さと温度は `DIRECT_MAX_TOKENS`、`DIRECT_TEMPERATURE`、`RAW_MAX_TOKENS`、`RAW_TEMPERATURE` で変える。例示を変えたら 04 で入力を作り直し、比較する全モデルに同じ入力を使う。
+- 07 の Direct QA は BERTScore F1 に `exp(-0.05 × max(0, 生成長 − 3))` を掛ける。係数は `GAMMA` と `TAU` で変えられる。空回答率、反復率、EOS 率も見る。
 - 08 は QA 生成と独立。保存済みの `data/wiki.json` か WikiText-2 test を使う。窓長1,024、移動幅512。
-- 14 は `$E/report/` に測定済みの項目を出す。`scores.csv` は平均、`contrasts.csv` は同一設問の差を1,000回再標本化した95%区間、`sensitivity.csv` は長さペナルティの感度、`ppl.csv` は PPL。4条件が揃うと交互作用も出す。学習 seed 間のばらつきは含まない。
+- 14 は `EPOCH_DIR` の下の `report/` に測定済みの項目を出す。`scores.csv` は平均、`contrasts.csv` は同一設問の差を1,000回再標本化した95%区間、`sensitivity.csv` は長さペナルティの感度、`ppl.csv` は PPL。4条件が揃うと交互作用も出す。学習 seed 間のばらつきは含まない。
 
 ## 内部表現だけを調べる
 
-`qa_prompt` では 04 の test 入力だけを使う。05 の回答生成や 07 の採点は不要。次の例は Base と CPT-RDF Multi の比較。
+`PROBE = "qa_prompt"` では 04 の test 入力だけを使う。05 の回答生成や 07 の採点は不要。例として Base と CPT-RDF Multi を比べる場合は、次の順で実験設定を変える。
+
+1. `CONDITION = "base"` にして `python gpt2_study/09_extract.py` を実行する。
+2. `CONDITION = "cpt_rdf_multi"` にして、もう一度 09 を実行する。
+3. `LEFT = "base"`、`RIGHT = "cpt_rdf_multi"` にして 10 と 11 を実行する。
 
 ```bash
-python gpt2_study/09_extract.py "$ROOT" base qa_prompt
-python gpt2_study/09_extract.py "$ROOT" cpt_rdf_multi qa_prompt
-python gpt2_study/10_compare.py "$E/base" "$E/cpt_rdf_multi" qa_prompt
-python gpt2_study/11_plot.py "$E/comparisons/qa_prompt/base--cpt_rdf_multi.json"
+python gpt2_study/10_compare.py
+python gpt2_study/11_plot.py
 ```
 
 | 指定 | 観測する位置 |
@@ -142,20 +162,26 @@ python gpt2_study/11_plot.py "$E/comparisons/qa_prompt/base--cpt_rdf_multi.json"
 
 ## Judge だけを使う場合
 
-2条件の 05 の test 結果があれば実行できる。まず送信件数だけ確認する。
+05 の `test.jsonl` がある2条件を選ぶ。まず次の値で `python gpt2_study/12_judge.py` を実行すると、件数と保存先だけを確認できる。2問を順序違いで判定するので計4リクエストになる。
 
-```bash
-python gpt2_study/12_judge.py "$E/cpt_multi" "$E/lora_multi"
+```python
+LEFT = "cpt_rdf_multi"
+RIGHT = "lora_rdf_multi"
+JUDGE_SEND = False
+JUDGE_LIMIT = 2
+JUDGE_FILENAME = "trial.jsonl"
 ```
 
-OpenAI 互換の `JUDGE_API_BASE`（Ollama なら末尾が `/v1` の URL）と `JUDGE_MODEL` を環境変数に置く。HTTPS でキーが必要な場合は `JUDGE_API_KEY` も使う。HTTP ではキーを送らない。設問、参照正答、2回答を指定先に送信する。次の例は2問を順序違いで合計4回判定する。
+OpenAI 互換の `JUDGE_API_BASE`（Ollama なら末尾が `/v1` の URL）と `JUDGE_MODEL` は環境変数に置く。HTTPS でキーが必要な場合は `JUDGE_API_KEY` も使う。HTTP ではキーを送らない。API キーは Python の設定ファイルに書かない。
+
+実際に送信するときだけ `JUDGE_SEND = True` にして 12 を実行する。設問、参照正答、2回答を指定先に送信する。送信後は `False` に戻す。13 は同じ `LEFT`、`RIGHT`、`JUDGE_FILENAME` の判定原文を読み込む。
 
 ```bash
-python gpt2_study/12_judge.py "$E/cpt_multi" "$E/lora_multi" --limit 2 --send --output "$E/trial.jsonl"
-python gpt2_study/13_verdicts.py "$E/trial.jsonl"
+python gpt2_study/12_judge.py
+python gpt2_study/13_verdicts.py
 ```
 
-全問なら `--limit` を外し、別の新しいファイル名を使う。判定の再利用や自動再試行はない。13 は AB と BA の順序を戻し、両順序が一致した A、B、tie だけを勝率の分母に含める。JSON として読めない応答は原文が残り、集計時にその箇所で止まる。
+全問を判定する場合は `JUDGE_LIMIT = None`、`JUDGE_FILENAME = None` にする。保存先は `EPOCH_DIR` の下の `judge/<LEFT>--<RIGHT>.jsonl`。12 は既存ファイルに追記せず、新しいファイルだけを作る。13 は AB と BA の順序を戻し、両順序で一致した A、B、tie だけを勝率の分母に含める。JSON として読めない応答は原文が残り、集計時にその箇所で止まる。
 
 ## Docker で起動する
 
@@ -199,4 +225,4 @@ docker inspect "$(docker compose -f docker-compose.yml ps -q gpt2)" \
 docker compose -f docker-compose.yml exec gpt2 bash
 ```
 
-マウントは実験用のコード・結果・キャッシュの3件と共有4件で計7件。コンテナ内の作業場所は `/glm`。コードはホスト側で編集する。2 GPU 用は `docker compose -f docker-compose.yml --profile dual up -d --build gpt2-2gpu`。プロセスごとに `CUDA_VISIBLE_DEVICES=0` または `1` を指定して別の条件を動かす。
+マウントは実験用のコード・結果・キャッシュの3件と共有4件で計7件。コンテナ内の作業場所は `/glm`。コードはホスト側で編集する。2 GPU 用は `docker compose -f docker-compose.yml --profile dual up -d --build gpt2-2gpu`。プロセスごとに `CUDA_VISIBLE_DEVICES=0` または `1` を指定する。1つ目の 03 が学習条件と保存先を表示した後に `CONDITION` を変更して2つ目を起動すると、それぞれ起動時の設定で動く。

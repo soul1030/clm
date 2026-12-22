@@ -1,23 +1,18 @@
 """GPT-2 と語彙を保存する。RDF タグを1個ずつの ID にするか、元の分割を使う。"""
-import argparse
-from pathlib import Path
 
 import torch
 from transformers import AddedToken, AutoTokenizer, GPT2LMHeadModel
 
-parser = argparse.ArgumentParser(description=__doc__)
-parser.add_argument("root", type=Path)
-parser.add_argument("--model", default="openai-community/gpt2")
-parser.add_argument("--rdf-tags", choices=["single", "split"], default="single",
-                    help="single はタグごとに1 ID（既定）、split は元の GPT-2 の分割")
-args = parser.parse_args()
+from config_common import BASE_MODEL
+from config_experiment import RDF_TAGS, ROOT
 
-tokenizer = AutoTokenizer.from_pretrained(args.model)
-model = GPT2LMHeadModel.from_pretrained(args.model)
+assert RDF_TAGS in ("single", "split")
+tokenizer = AutoTokenizer.from_pretrained(BASE_MODEL)
+model = GPT2LMHeadModel.from_pretrained(BASE_MODEL)
 
 # 02 の学習文での表記。タグ直前の空白は吸収し、直後の英文の空白は残す。
 examples = ["<triples>", " </triples>", " <text>", " </text>"]
-if args.rdf_tags == "single":
+if RDF_TAGS == "single":
     parts = {s.strip(): tokenizer.encode(s, add_special_tokens=False) for s in examples}
     tags = [AddedToken(tag, lstrip=True, normalized=False, special=True) for tag in parts]
     tokenizer.add_special_tokens({"additional_special_tokens": tags}, replace_additional_special_tokens=False)
@@ -31,9 +26,9 @@ if args.rdf_tags == "single":
         for token_id, pieces in zip(ids, parts.values()):
             weight[token_id].copy_(weight[pieces].mean(0))
 
-(args.root / "base").mkdir(parents=True)
-tokenizer.save_pretrained(args.root / "base/tokenizer")
-model.save_pretrained(args.root / "base/model")
+(ROOT / "base").mkdir(parents=True)
+tokenizer.save_pretrained(ROOT / "base/tokenizer")
+model.save_pretrained(ROOT / "base/model")
 
 print("パラメータ数", model.num_parameters(), "語彙数", len(tokenizer))
 for tag in [*examples, tokenizer.eos_token]:

@@ -1,16 +1,12 @@
 """比較 JSON 1件から層別のグラフと Attention のヒートマップを描く。"""
-import argparse
 import json
-from pathlib import Path
 
 import matplotlib.pyplot as plt
 import numpy as np
 
-parser = argparse.ArgumentParser(description=__doc__)
-parser.add_argument("comparison", type=Path)
-args = parser.parse_args()
+from config_experiment import COMPARISON_FILE
 
-path = args.comparison
+path = COMPARISON_FILE
 data = json.loads(path.read_text())
 title = f"{data['left']} vs {data['right']} | {data['probe']} | last input token"
 curves = data["curves"]

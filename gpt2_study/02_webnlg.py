@@ -1,33 +1,27 @@
 """WebNLG の同じエントリから Multi と RDF Multi を作り、両方の ID を保存する。"""
-import argparse
 import json
-from pathlib import Path
 from urllib.request import urlretrieve
 
 import pyarrow.parquet as pq
 from transformers import AutoTokenizer
 
-parser = argparse.ArgumentParser(description=__doc__)
-parser.add_argument("root", type=Path)
-parser.add_argument("--cache", type=Path, default=Path("cache/gpt2_study"))
-args = parser.parse_args()
+from config_common import CACHE_DIR, CONTEXT_LENGTH, WEBNLG_CATEGORIES, WEBNLG_SOURCE
+from config_experiment import ROOT
 
-tok = AutoTokenizer.from_pretrained(args.root / "base/tokenizer")
-data = args.root / "data"
+tok = AutoTokenizer.from_pretrained(ROOT / "base/tokenizer")
+data = ROOT / "data"
 data.mkdir(exist_ok=True)
-args.cache.mkdir(parents=True, exist_ok=True)
-categories = {"airport", "city", "building", "monument"}
-source = "https://huggingface.co/datasets/webnlg-challenge/web_nlg/resolve/refs%2Fconvert%2Fparquet"
+CACHE_DIR.mkdir(parents=True, exist_ok=True)
 train_graphs = set()
 
 for split in ["train", "dev"]:
-    path = args.cache / f"web-{split}.parquet"
+    path = CACHE_DIR / f"web-{split}.parquet"
     if not path.exists():
-        urlretrieve(f"{source}/webnlg_challenge_2017/{split}/0000.parquet", path)
+        urlretrieve(f"{WEBNLG_SOURCE}/webnlg_challenge_2017/{split}/0000.parquet", path)
 
     rows = []
     for i, entry in enumerate(pq.read_table(path).to_pylist()):
-        if entry["category"].strip().lower() not in categories:
+        if entry["category"].strip().lower() not in WEBNLG_CATEGORIES:
             continue
         triples = []
         for group in entry["modified_triple_sets"]["mtriple_set"]:
@@ -55,7 +49,7 @@ for split in ["train", "dev"]:
         ids = {}
         for name, value in text.items():
             ids[name] = tok.encode(value, add_special_tokens=False) + [tok.eos_token_id]
-        if max(len(seq) for seq in ids.values()) > 1024:
+        if max(len(seq) for seq in ids.values()) > CONTEXT_LENGTH:
             continue
         rows.append(dict(entry_id=f"{split}-{i}", triples=triples, references=texts,
                          text=text, ids=ids))

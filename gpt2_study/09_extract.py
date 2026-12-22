@@ -1,35 +1,26 @@
 """1モデル、1種類の入力から各ブロックの隠れ状態と最終位置の Attention を取り出す。"""
-import argparse
 import json
 import re
-from pathlib import Path
 
 import numpy as np
 import torch
 from peft import PeftModel
 from transformers import AutoTokenizer, GPT2LMHeadModel
 
-parser = argparse.ArgumentParser(description=__doc__)
-parser.add_argument("root", type=Path)
-parser.add_argument("experiment", choices=["base", "cpt_multi", "cpt_rdf_multi", "lora_multi", "lora_rdf_multi"])
-parser.add_argument("--epoch", type=int, default=5)
-parser.add_argument("--seed", type=int, default=42)
-parser.add_argument("probe", choices=["qa_prompt", "gold_prefix", "rdf_probe"])
-args = parser.parse_args()
+from config_experiment import CHECKPOINT, CONDITION, PROBE, RESULT_DIR, ROOT
 
-tok = AutoTokenizer.from_pretrained(args.root / "base/tokenizer")
+assert PROBE in ("qa_prompt", "gold_prefix", "rdf_probe")
+tok = AutoTokenizer.from_pretrained(ROOT / "base/tokenizer")
 device = "cuda" if torch.cuda.is_available() else "cpu"
-base = args.root / "base/model"
-checkpoint = args.root / "models" / args.experiment / f"seed_{args.seed}/checkpoints/epoch_{args.epoch}"
-weights = checkpoint if args.experiment.startswith("cpt") else base
+weights = CHECKPOINT if CONDITION.startswith("cpt") else ROOT / "base/model"
 model = GPT2LMHeadModel.from_pretrained(weights, attn_implementation="eager")
-if args.experiment.startswith("lora"):
-    model = PeftModel.from_pretrained(model, checkpoint)
+if CONDITION.startswith("lora"):
+    model = PeftModel.from_pretrained(model, CHECKPOINT)
 model.to(device).eval()
-out = args.root / "steps" / f"seed_{args.seed}/epoch_{args.epoch}" / args.experiment / args.probe
+out = RESULT_DIR / PROBE
 out.mkdir(parents=True, exist_ok=True)
-rdf = args.probe == "rdf_probe"
-source = args.root / ("data/dev.jsonl" if rdf else "steps/test_prompts.jsonl")
+rdf = PROBE == "rdf_probe"
+source = ROOT / ("data/dev.jsonl" if rdf else "steps/test_prompts.jsonl")
 
 
 def encode(row):
@@ -40,7 +31,7 @@ def encode(row):
         text = row["direct"]
         end = len(text) - len("\nAnswer:")
         start = end - len(row["question"])
-        if args.probe == "gold_prefix":
+        if PROBE == "gold_prefix":
             text += " " + row["reference"][:max(1, len(row["reference"]) // 2)]
     enc = tok(text, add_special_tokens=False, return_offsets_mapping=True)
     ids = enc["input_ids"]

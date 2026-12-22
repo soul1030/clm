@@ -1,29 +1,24 @@
 """同じ epoch に保存した数値を CSV にする。再学習・再生成・API 呼び出しは行わない。"""
-import argparse
 import json
-from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
-parser = argparse.ArgumentParser(description=__doc__)
-parser.add_argument("folder", type=Path, help="seed_42/epoch_5 などの比較先")
-args = parser.parse_args()
+from config_common import BOOTSTRAP_SAMPLES, BOOTSTRAP_SEED, CONDITIONS, GAMMA_VALUES, MMLU_SUBJECTS, TAU_VALUES
+from config_experiment import EPOCH_DIR
 
-folder = args.folder
-out = folder / "report"
+out = EPOCH_DIR / "report"
 out.mkdir(exist_ok=True)
-models = ["base", "cpt_multi", "cpt_rdf_multi", "lora_multi", "lora_rdf_multi"]
 scores, ppl, sensitivity = {}, {}, []
-for name in models:
-    path = folder / name
+for name in CONDITIONS:
+    path = EPOCH_DIR / name
     if (path / "ppl.json").exists():
         ppl[name] = json.loads((path / "ppl.json").read_text())
     if (path / "scores.jsonl").exists():
         frame = pd.read_json(path / "scores.jsonl", lines=True).set_index("question_id")
         scores[name] = frame
-        for tau in [3, 5, 10]:
-            for gamma in [0, 0.025, 0.05, 0.1]:
+        for tau in TAU_VALUES:
+            for gamma in GAMMA_VALUES:
                 excess = (frame.direct_length_tokens - tau).clip(lower=0)
                 qa = frame.direct_bert_f1 * np.exp(-gamma * excess)
                 sensitivity.append(dict(model=name, tau=tau, gamma=gamma, direct_qa=qa.mean()))
@@ -35,12 +30,12 @@ if ppl:
     table.to_csv(out / "ppl.csv", index_label="model")
 
 # 各設問で差を取り、同じ設問を単位に再標本化する。差の符号は右条件 − 左条件。
-pairs = [("base", name) for name in models[1:]] + [
+pairs = [("base", name) for name in CONDITIONS[1:]] + [
     ("cpt_multi", "cpt_rdf_multi"), ("lora_multi", "lora_rdf_multi"),
     ("cpt_multi", "lora_multi"), ("cpt_rdf_multi", "lora_rdf_multi"),
 ]
 means, contrasts = [], []
-groups = ["all", "in", "out", "high_school_geography", "global_facts", "formal_logic", "astronomy"]
+groups = ["all", "in", "out", *MMLU_SUBJECTS]
 for group in groups:
     data = {}
     for model, frame in scores.items():
@@ -52,7 +47,7 @@ for group in groups:
     for left, right in pairs:
         if left in data and right in data:
             differences[f"{right}-{left}"] = data[right] - data[left]
-    if all(name in data for name in models[1:]):
+    if all(name in data for name in CONDITIONS[1:]):
         differences["interaction"] = (data["lora_rdf_multi"] - data["lora_multi"]) - (
             data["cpt_rdf_multi"] - data["cpt_multi"]
         )
@@ -62,8 +57,8 @@ for group in groups:
             values = diff[metric].dropna().to_numpy()
             lo, hi = None, None
             if len(values) >= 2:
-                rng = np.random.default_rng(42)
-                samples = rng.choice(values, size=(1000, len(values))).mean(axis=1)
+                rng = np.random.default_rng(BOOTSTRAP_SEED)
+                samples = rng.choice(values, size=(BOOTSTRAP_SAMPLES, len(values))).mean(axis=1)
                 lo, hi = np.quantile(samples, [0.025, 0.975])
             contrasts.append(dict(group=group, contrast=label, metric=metric, n=len(values),
                                   difference=diff[metric].mean(), lo95=lo, hi95=hi))

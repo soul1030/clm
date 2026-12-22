@@ -1,34 +1,24 @@
 """全条件を同じ WebNLG dev の Multi 文で測り、開発用8問の出力と並べる。"""
-import argparse
 import json
-from pathlib import Path
 from statistics import mean
 
 import torch
 from peft import PeftModel
 from transformers import GPT2LMHeadModel
 
-parser = argparse.ArgumentParser(description=__doc__)
-parser.add_argument("root", type=Path)
-parser.add_argument("experiment", choices=["base", "cpt_multi", "cpt_rdf_multi", "lora_multi", "lora_rdf_multi"])
-parser.add_argument("--epoch", type=int, default=5)
-parser.add_argument("--seed", type=int, default=42)
-args = parser.parse_args()
+from config_experiment import CHECKPOINT, CONDITION, RESULT_DIR, ROOT
 
-out = args.root / "steps" / f"seed_{args.seed}/epoch_{args.epoch}" / args.experiment
-answers = [json.loads(line) for line in (out / "dev.jsonl").read_text().splitlines()]
+answers = [json.loads(line) for line in (RESULT_DIR / "dev.jsonl").read_text().splitlines()]
 device = "cuda" if torch.cuda.is_available() else "cpu"
-base = args.root / "base/model"
-checkpoint = args.root / "models" / args.experiment / f"seed_{args.seed}/checkpoints/epoch_{args.epoch}"
-weights = checkpoint if args.experiment.startswith("cpt") else base
+weights = CHECKPOINT if CONDITION.startswith("cpt") else ROOT / "base/model"
 model = GPT2LMHeadModel.from_pretrained(weights, attn_implementation="eager")
-if args.experiment.startswith("lora"):
-    model = PeftModel.from_pretrained(model, checkpoint)
+if CONDITION.startswith("lora"):
+    model = PeftModel.from_pretrained(model, CHECKPOINT)
 model.to(device).eval()
 
 # モデル内部の causal LM loss は先頭を除く全予測位置で平均される。
 nll = targets = 0
-with torch.inference_mode(), (args.root / "data/dev.jsonl").open(encoding="utf8") as f:
+with torch.inference_mode(), (ROOT / "data/dev.jsonl").open(encoding="utf8") as f:
     for count, line in enumerate(f, 1):
         ids = json.loads(line)["ids"]["multi"]
         x = torch.tensor([ids], device=device)
@@ -53,4 +43,4 @@ for mode in ["direct", "raw"]:
         eos_rate=mean(r["finish"] == "eos" for r in rows),
     )
 print(summary)
-(out / "dev_summary.json").write_text(json.dumps(summary, indent=2))
+(RESULT_DIR / "dev_summary.json").write_text(json.dumps(summary, indent=2))

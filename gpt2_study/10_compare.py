@@ -1,17 +1,11 @@
 """同じ入力を与えた2条件を比較する。保存済みの特徴だけを使い、モデルは読み込まない。"""
-import argparse
 import json
-from pathlib import Path
 
 import numpy as np
 
-parser = argparse.ArgumentParser(description=__doc__)
-parser.add_argument("left", type=Path)
-parser.add_argument("right", type=Path)
-parser.add_argument("probe", choices=["qa_prompt", "gold_prefix", "rdf_probe"])
-args = parser.parse_args()
+from config_experiment import COMPARISON_FILE, LEFT_DIR, PROBE, RIGHT_DIR
 
-a, b = args.left / args.probe, args.right / args.probe
+a, b = LEFT_DIR / PROBE, RIGHT_DIR / PROBE
 rows = json.loads((a / "inputs.json").read_text())
 assert rows == json.loads((b / "inputs.json").read_text()), "比較する入力と順序を揃えてください"
 with np.load(a / "hidden.npz") as left, np.load(b / "hidden.npz") as right:
@@ -38,7 +32,7 @@ def gram_vectors(hidden):
 
 cos = cosine(x, y)
 curves = {}
-groups = ["all"] if args.probe == "rdf_probe" else ["all", "in", "out"]
+groups = ["all"] if PROBE == "rdf_probe" else ["all", "in", "out"]
 for group in groups:
     ix = [i for i, r in enumerate(rows) if group == "all" or r["domain"] == group]
     if not ix:
@@ -81,11 +75,9 @@ for i, row in enumerate(rows):
         item["question_mean_cosine"] = question_cos[i].tolist()
     per_id.append(item)
 
-result = dict(left=args.left.name, right=args.right.name, probe=args.probe,
+result = dict(left=LEFT_DIR.name, right=RIGHT_DIR.name, probe=PROBE,
               curves=curves, cross_layer_cka=cross_layer, per_id=per_id,
               heads={k: np.mean(v, axis=0).tolist() for k, v in heads.items()})
-out = args.left.parent / "comparisons" / args.probe
-out.mkdir(parents=True, exist_ok=True)
-path = out / f"{args.left.name}--{args.right.name}.json"
-path.write_text(json.dumps(result, allow_nan=False))
-print(path, curves["all"])
+COMPARISON_FILE.parent.mkdir(parents=True, exist_ok=True)
+COMPARISON_FILE.write_text(json.dumps(result, allow_nan=False))
+print(COMPARISON_FILE, curves["all"])
