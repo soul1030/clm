@@ -32,6 +32,23 @@ x-study: &study
       target: /glm/cache
       bind:
         create_host_path: false
+    # HF_HOME は実験用。2モデルのキャッシュとダウンロード用ロックだけを共用する。
+    - type: bind
+      source: ${HF_SHARED_HUB:-../clm-gpt2/cache/gpt2_study/hf/hub}/models--openai-community--gpt2
+      target: /glm/cache/gpt2_study/hf/hub/models--openai-community--gpt2
+      bind: {create_host_path: false}
+    - type: bind
+      source: ${HF_SHARED_HUB:-../clm-gpt2/cache/gpt2_study/hf/hub}/models--roberta-large
+      target: /glm/cache/gpt2_study/hf/hub/models--roberta-large
+      bind: {create_host_path: false}
+    - type: bind
+      source: ${HF_SHARED_HUB:-../clm-gpt2/cache/gpt2_study/hf/hub}/.locks/models--openai-community--gpt2
+      target: /glm/cache/gpt2_study/hf/hub/.locks/models--openai-community--gpt2
+      bind: {create_host_path: false}
+    - type: bind
+      source: ${HF_SHARED_HUB:-../clm-gpt2/cache/gpt2_study/hf/hub}/.locks/models--roberta-large
+      target: /glm/cache/gpt2_study/hf/hub/.locks/models--roberta-large
+      bind: {create_host_path: false}
   working_dir: /glm
   init: true
   command: ["tail", "-f", "/dev/null"]

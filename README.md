@@ -135,48 +135,46 @@ python gpt2_study/13_verdicts.py "$E/trial.jsonl"
 
 全問なら `--limit` を外し、別の新しいファイル名を使う。判定の再利用や自動再試行はない。13 は AB と BA の順序を戻し、両順序が一致した A、B、tie だけを勝率の分母に含める。JSON として読めない応答は原文が残り、集計時にその箇所で止まる。
 
-## Docker を初めて起動する場合
+## Docker で起動する
 
-実験用の Compose プロジェクト名は `gp23a118-gpt2-experiments`。検証用とはコンテナ名とネットワークが分かれる。初期状態では `runs/` と `cache/` はどちらも実験用のディレクトリ。以下は実験用リポジトリ直下で実行する。
+[一般の起動設定とモデル共有設定](docker-compose.yml) は同じファイルの `x-study.volumes` にある。実験用プロジェクトは `gp23a118-gpt2-experiments`。検証用の `clm-gpt2` と実験用の `clm-experiments` は同じ親ディレクトリに置く。
+
+| 保存対象 | ホストでの保存先 |
+| --- | --- |
+| GPT-2 Small と RoBERTa-large のキャッシュ、および各モデルのダウンロード用ロック | `../clm-gpt2/cache/gpt2_study/hf/hub/` 配下の4ディレクトリ |
+| WebNLG、MMLU、WikiText-2、その他のモデル、HF の認証情報 | 実験用の `./cache/` |
+| Base の保存コピー、追加学習の重み、評価結果 | 実験用の `./runs/` |
+
+共有する4か所は両環境から読み書きできる。共有モデルを削除すると検証用にも影響する。
+
+### 初回の準備
+
+ホストの実験用ディレクトリで実行する。以前の共有設定を使っていた場合は `unset COMPOSE_FILE` を実行する。以下は `-f docker-compose.yml` を明示するので、以前の override ファイルを開く必要はない。
 
 ```bash
-mkdir -p runs cache
+cd ~/CPTvsLoRA/clm-experiments
+mkdir -p runs cache/gpt2_study/hf/hub/.locks
 touch .env
-```
-
-### 検証用のモデルキャッシュを再利用する場合
-
-検証用が `~/clm-gpt2`、実験用が `~/clm-experiments` の場合、初回だけ実験用ディレクトリで次を実行する。設定は次のログイン後も有効。共有しない場合はこの節を飛ばす。
-
-```bash
-cd ~/clm-experiments
 HUB=../clm-gpt2/cache/gpt2_study/hf/hub
-ls -d "$HUB"
-mkdir -p cache/gpt2_study/hf/hub/.locks
 for model in models--openai-community--gpt2 models--roberta-large; do
     mkdir -p "$HUB/$model" "$HUB/.locks/$model"
 done
-ln -s docker-compose.hf.yml docker-compose.override.yml
 ```
 
-検証用の場所が違う場合は、先に実験用の `.env` に `HF_SHARED_HUB=/実際の絶対パス/cache/gpt2_study/hf/hub` を設定し、上の `HUB` も同じパスにする。既に独自の `docker-compose.override.yml` がある場合は上書きせず、[docker-compose.hf.yml](docker-compose.hf.yml) の設定を組み込む。
+別の場所を使う場合は、実験用の `.env` に `HF_SHARED_HUB=/実際の絶対パス/cache/gpt2_study/hf/hub` を設定し、上記の `HUB` も同じパスにする。検証用がない場合も、実験用の任意のキャッシュディレクトリを指定できる。
 
-| 保存対象 | 扱い |
-| --- | --- |
-| GPT-2 Small と RoBERTa-large の Hugging Face キャッシュ、対応するダウンロード用ロック | 検証用のディレクトリを両コンテナから読み書きする |
-| WebNLG、MMLU、WikiText-2、その他のモデル、認証情報 | 実験用のまま |
-| 01 で保存する Base と語彙、追加学習した重み、評価結果 | 各実験の `ROOT` に個別保存 |
+### 起動と確認
 
-共有設定は Docker Compose で起動したコンテナに適用する。モデルのキャッシュを消すと検証用にも影響する。既存の実験用キャッシュは共有中だけコンテナから隠れ、削除されない。この手順で作ったリンクは `unlink docker-compose.override.yml` で解除できる。設定変更後は次の起動手順でコンテナを作り直す。
-
-### コンテナを起動する
+実行中の実験があれば終了を待つ。設定変更後の `up` でコンテナが再作成される。GPU 番号は割り当てに合わせる。
 
 ```bash
 export CLM_UID="$(id -u)" CLM_GID="$(id -g)"
 export GPT2_GPU=0
-docker compose config --quiet
-docker compose up -d --build gpt2
-docker compose exec gpt2 bash
+docker compose -f docker-compose.yml config --quiet
+docker compose -f docker-compose.yml up -d --build gpt2
+docker inspect "$(docker compose -f docker-compose.yml ps -q gpt2)" \
+  --format '{{range .Mounts}}{{println .Source "->" .Destination}}{{end}}'
+docker compose -f docker-compose.yml exec gpt2 bash
 ```
 
-コンテナ内では `/glm` が作業場所。コードはホスト側で編集する。2 GPU 用サービスは `docker compose --profile dual up -d --build gpt2-2gpu`。各プロセスに `CUDA_VISIBLE_DEVICES=0` または `1` を指定して別の条件を実行する。
+マウントは実験用のコード・結果・キャッシュの3件と共有4件で計7件。コンテナ内の作業場所は `/glm`。コードはホスト側で編集する。2 GPU 用は `docker compose -f docker-compose.yml --profile dual up -d --build gpt2-2gpu`。プロセスごとに `CUDA_VISIBLE_DEVICES=0` または `1` を指定して別の条件を動かす。
