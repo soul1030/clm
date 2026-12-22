@@ -137,13 +137,44 @@ python gpt2_study/13_verdicts.py "$E/trial.jsonl"
 
 ## Docker を初めて起動する場合
 
-元の GPU 用 Compose と同じマウントを使う。リポジトリ直下で実行する。
+実験用の Compose プロジェクト名は `gp23a118-gpt2-experiments`。検証用とはコンテナ名とネットワークが分かれる。初期状態では `runs/` と `cache/` はどちらも実験用のディレクトリ。以下は実験用リポジトリ直下で実行する。
 
 ```bash
 mkdir -p runs cache
 touch .env
+```
+
+### 検証用のモデルキャッシュを再利用する場合
+
+検証用が `~/clm-gpt2`、実験用が `~/clm-experiments` の場合、初回だけ実験用ディレクトリで次を実行する。設定は次のログイン後も有効。共有しない場合はこの節を飛ばす。
+
+```bash
+cd ~/clm-experiments
+HUB=../clm-gpt2/cache/gpt2_study/hf/hub
+ls -d "$HUB"
+mkdir -p cache/gpt2_study/hf/hub/.locks
+for model in models--openai-community--gpt2 models--roberta-large; do
+    mkdir -p "$HUB/$model" "$HUB/.locks/$model"
+done
+ln -s docker-compose.hf.yml docker-compose.override.yml
+```
+
+検証用の場所が違う場合は、先に実験用の `.env` に `HF_SHARED_HUB=/実際の絶対パス/cache/gpt2_study/hf/hub` を設定し、上の `HUB` も同じパスにする。既に独自の `docker-compose.override.yml` がある場合は上書きせず、[docker-compose.hf.yml](docker-compose.hf.yml) の設定を組み込む。
+
+| 保存対象 | 扱い |
+| --- | --- |
+| GPT-2 Small と RoBERTa-large の Hugging Face キャッシュ、対応するダウンロード用ロック | 検証用のディレクトリを両コンテナから読み書きする |
+| WebNLG、MMLU、WikiText-2、その他のモデル、認証情報 | 実験用のまま |
+| 01 で保存する Base と語彙、追加学習した重み、評価結果 | 各実験の `ROOT` に個別保存 |
+
+共有設定は Docker Compose で起動したコンテナに適用する。モデルのキャッシュを消すと検証用にも影響する。既存の実験用キャッシュは共有中だけコンテナから隠れ、削除されない。この手順で作ったリンクは `unlink docker-compose.override.yml` で解除できる。設定変更後は次の起動手順でコンテナを作り直す。
+
+### コンテナを起動する
+
+```bash
 export CLM_UID="$(id -u)" CLM_GID="$(id -g)"
 export GPT2_GPU=0
+docker compose config --quiet
 docker compose up -d --build gpt2
 docker compose exec gpt2 bash
 ```

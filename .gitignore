@@ -8,6 +8,7 @@
 .env*
 .venv*
 /cache/
+/docker-compose.override.yml
 /runs/
 __pycache__/
 *.py[cod]

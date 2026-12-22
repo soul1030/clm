@@ -1,6 +1,6 @@
-# PACLIC再現環境（mainの paclic/docker-compose.yml）と同じ形にそろえる。
+# 検証用の gpt2-standalone と同時に使えるよう、実験用の名前で起動する。
 # 実行前に CLM_UID と CLM_GID をホストのユーザーに合わせ、.env を用意する。
-name: gp23a118-gpt2
+name: gp23a118-gpt2-experiments
 
 x-proxy: &proxy
   HTTP_PROXY: ${http_proxy:-${HTTP_PROXY:-}}
@@ -36,14 +36,11 @@ x-study: &study
   init: true
   command: ["tail", "-f", "/dev/null"]
   shm_size: "4gb"
-  networks:
-    - custom_network_name
 
 services:
   # 既定の起動では、割り当てた1台のみを公開する。
   gpt2:
     <<: *study
-    container_name: gp23a118-gpt2
     deploy:
       resources:
         reservations:
@@ -55,7 +52,6 @@ services:
   # 2条件を並列実行するときは、このサービスだけを指定して起動する。
   gpt2-2gpu:
     <<: *study
-    container_name: gp23a118-gpt2-2gpu
     profiles: [dual]
     deploy:
       resources:
@@ -69,7 +65,3 @@ services:
   cpu:
     <<: *study
     profiles: [cpu]
-
-networks:
-  custom_network_name:
-    name: gp23a118-gpt2
