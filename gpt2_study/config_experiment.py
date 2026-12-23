@@ -1,4 +1,6 @@
 """実験ごとに編集する設定。数字はこの値を使う工程の番号。"""
+import os
+
 from config_common import CONDITIONS, DEFAULT_SHOTS, RUNS_DIR
 
 # 01～14  同じ Base と学習データで比べる条件は RUN_NAME を揃える。
@@ -47,6 +49,8 @@ TAU = 3
 GAMMA = 0.05
 
 # ここから下は上の設定で決まる。通常は編集不要。
+# run.py は各工程のプロセスにだけ条件名を渡す。単独実行では先頭の CONDITION を使う。
+CONDITION = os.environ.get("GPT2_STUDY_CONDITION", CONDITION)
 assert CONDITION in CONDITIONS, f"CONDITION は {CONDITIONS} から選んでください"
 ROOT = RUNS_DIR / RUN_NAME
 MODEL_DIR = ROOT / "models" / CONDITION / f"seed_{SEED}"

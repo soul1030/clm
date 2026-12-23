@@ -7,7 +7,28 @@
 | GPT-2 全体を更新 | `cpt_multi` | `cpt_rdf_multi` |
 | Attention の LoRA を更新（新規タグの学習は下記） | `lora_multi` | `lora_rdf_multi` |
 
-比較の基準は追加学習前の `base`。各工程は個別に実行する。例えば `python gpt2_study/03_train.py` は指定した1条件だけを学習し、評価は実行しない。
+比較の基準は追加学習前の `base`。5条件をまとめて試すには [run.py](gpt2_study/run.py) を使う。各工程も単独で実行できる。例えば `python gpt2_study/03_train.py` は指定した1条件だけを学習する。
+
+## 5条件を順番に実行する
+
+ホストの [config_experiment.py](gpt2_study/config_experiment.py) で `RUN_NAME`、`SEED`、`TRAIN_EPOCHS`、`EVAL_EPOCH`、`SPLIT` を確認し、コンテナ内の `/glm` で実行する。
+
+```bash
+python gpt2_study/run.py
+```
+
+1. 既存の Base と WebNLG データを使う。未準備なら 01・02 で用意する。04 は全条件で共通のプロンプトを毎回1回だけ作る。
+2. `base` → `cpt_multi` → `cpt_rdf_multi` → `lora_multi` → `lora_rdf_multi` の順に1条件ずつ実行する。`CONDITION` は自動で切り替わり、設定ファイルの内容は変わらない。各工程が設定を読み直すため、実行中の編集は後続工程にも反映される。
+3. `base` は学習しない。残りの4条件は `EVAL_EPOCH` の重みがあれば再利用し、新規の条件だけ 03 で学習する。既存の学習先に指定した重みがない場合は、処理を始める前に対象のパスを表示して停止する。
+
+| `SPLIT` | 5条件それぞれで実行 | 5条件が揃った後 |
+| --- | --- | --- |
+| `"dev"`（既定） | 05 で8問を生成、06 で WebNLG dev と生成結果を評価 | Multi NLL、Direct と Raw の平均生成トークン数を一覧表示 |
+| `"test"` | 05 で本評価の回答を生成、07 で採点、08 で PPL を計算、09 で `PROBE` の特徴を抽出 | 10・11 で `LEFT` と `RIGHT` を比較して描画、14 で全条件を CSV に集計 |
+
+**Judge が外部に送信するのは `SPLIT = "test"` かつ `JUDGE_SEND = True` の場合だけ。** この場合は最後に 12・13 で `LEFT` と `RIGHT` の1組を判定・集計する。初期値は `False`。
+
+開発評価の後、同じ `RUN_NAME` と seed のまま `SPLIT = "test"` に変えてもう一度実行すれば、保存済みの重みを使って本評価できる。**再実行すると該当する生成・評価結果は更新される。** 重みの再利用は保存先と epoch で決まり、過去の学習設定とは照合しない。タグ分割や学習率などを変えて学習し直すときは新しい `RUN_NAME` を使う。
 
 ## 設定を変える場所
 
