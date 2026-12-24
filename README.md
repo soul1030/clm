@@ -222,7 +222,19 @@ python gpt2_study/12_judge.py
 python gpt2_study/13_verdicts.py
 ```
 
-全問を判定する場合は `JUDGE_LIMIT = None`、`JUDGE_FILENAME = None` にする。保存先は `EPOCH_DIR` の下の `judge/<LEFT>--<RIGHT>.jsonl`。12 は既存ファイルに追記せず、新しいファイルだけを作る。13 は AB と BA の順序を戻し、両順序で一致した A、B、tie だけを勝率の分母に含める。JSON として読めない応答は原文が残り、集計時にその箇所で止まる。
+全問を判定する場合は `JUDGE_LIMIT = None`、`JUDGE_FILENAME = None` にする。保存先は `EPOCH_DIR` の下の `judge/<LEFT>--<RIGHT>.jsonl`。12 は新しいファイルだけを作る。API が返した終了理由は `finish_reason` に記録する。以前の結果もそのまま集計できる。
+
+### 判定原文が保存済みの場合
+
+同じ実験・比較条件・ファイル名のまま `python gpt2_study/13_verdicts.py` だけを実行する。13 は API を呼ばず、判定原文を保持して、同じフォルダに次の3ファイルを作り直す。
+
+| ファイル | 内容 |
+| --- | --- |
+| `*.verdicts.jsonl` | 設問ごとに BA の左右を戻し、AB と照合した結果。片方でも JSON が不完全、形式が不正、または応答が欠けている場合は `error` とする。 |
+| `*.summary.json` | `counts.error` は該当する設問数。勝率は両順序で総合判定の一致した A、B、tie を分母とし、A の件数を分子にする。分母が0なら `null`。 |
+| `*.errors.jsonl` | 不正な応答ごとの記録。`line` は原文ファイルの行番号（1始まり）。`question_id` と `order` で対象を特定する。`detail` 中の行番号はその応答内の位置。 |
+
+両順序とも読めなかった場合、エラー記録は2件、設問は1問と数える。片方の行がない場合は `missing_order` を記録する。外側の JSONL 行自体が壊れていたら `invalid_jsonl`、設問 ID や提示順を取得できなければ `invalid_row` として行番号を残す。設問数 `n` は ID と提示順を読み取れた設問の数。
 
 ## Docker で起動する
 

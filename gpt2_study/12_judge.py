@@ -54,7 +54,9 @@ if JUDGE_SEND is True:
                 response = session.post(url, json=payload, timeout=JUDGE_TIMEOUT, allow_redirects=False)
                 response.raise_for_status()
                 body = response.json()
+                choice = body["choices"][0]
                 result = dict(question_id=qid, pair=PAIR, order=order, model=model,
-                              raw=body["choices"][0]["message"]["content"], usage=body.get("usage"))
+                              raw=choice["message"]["content"], finish_reason=choice.get("finish_reason"),
+                              usage=body.get("usage"))
                 print(json.dumps(result, ensure_ascii=False), file=f, flush=True)
             print(i, "/", len(questions), qid, flush=True)
