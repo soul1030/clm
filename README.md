@@ -95,6 +95,7 @@ python gpt2_study/06_dev.py
 | [12_judge.py](gpt2_study/12_judge.py) | 2条件の Direct 回答 | 判定予定件数。送信時は判定原文も保存 |
 | [13_verdicts.py](gpt2_study/13_verdicts.py) | 判定原文 | 順序を照合した判定と集計 |
 | [14_report.py](gpt2_study/14_report.py) | 各条件の採点結果、PPL | 条件別平均、差と区間、感度分析、PPL の CSV |
+| [20_summary.py](gpt2_study/20_summary.py) | 各条件の `scores.jsonl` | 5条件 × all・in・out の7指標を端末に表示 |
 
 ## 新しく学習する場合
 
@@ -157,6 +158,25 @@ python gpt2_study/14_report.py
 - 07 の Direct QA は BERTScore F1 に `exp(-0.05 × max(0, 生成長 − 3))` を掛ける。係数は `GAMMA` と `TAU` で変えられる。空回答率、反復率、EOS 率も見る。
 - 08 は QA 生成と独立。保存済みの `data/wiki.json` か WikiText-2 test を使う。窓長1,024、移動幅512。
 - 14 は `EPOCH_DIR` の下の `report/` に測定済みの項目を出す。`scores.csv` は平均、`contrasts.csv` は同一設問の差を1,000回再標本化した95%区間、`sensitivity.csv` は長さペナルティの感度、`ppl.csv` は PPL。4条件が揃うと交互作用も出す。学習 seed 間のばらつきは含まない。
+
+## 5条件の回答をドメイン別に比較する
+
+07 で採点した後、`config_experiment.py` の `RUN_NAME`、`SEED`、`EVAL_EPOCH` を見たい実験に合わせる。20 は単独で実行できる。`CONDITION` の切り替えや 14 の実行は不要。
+
+```bash
+python gpt2_study/20_summary.py
+```
+
+`EPOCH_DIR/<条件名>/scores.jsonl` を読み、条件ごとに `all`、`in`、`out` の順で設問数 `n` と平均値を表示する。`all` は全設問を1問ずつ同じ重みで数える。ファイルがない条件や空の条件は名前を表示して飛ばす。結果ファイルは変更しない。
+
+| 列 | 意味 |
+| --- | --- |
+| `D.BERT` / `R.BERT` | Direct / Raw のベースライン補正済み BERTScore F1 |
+| `D.QA` | 補正前の Direct の F1 に長さペナルティを掛けた値 |
+| `D.rep` / `R.rep` | 各回答中のトークン bigram 反復率の平均 |
+| `D.EOS` / `R.EOS` | EOS で終了した回答の割合（0～1） |
+
+別の配置で `/glm/results/<条件名>/test_eval.jsonl` を読む場合は、20 の先頭で `SCORE_DIR = "/glm/results"`、`SCORE_FILE = "test_eval.jsonl"` に変更する。表示する列は `METRICS` で選べる。
 
 ## 内部表現だけを調べる
 
